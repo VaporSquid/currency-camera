@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -67,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +92,6 @@ import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
 import com.devsquid.convertercamera.ui.calculator.CalculatorRoute
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.camera.CameraViewer
-import com.devsquid.convertercamera.ui.camera.CaptureButton
 import com.devsquid.convertercamera.ui.camera.CaptureUiState
 import com.devsquid.convertercamera.ui.camera.DisplayImage
 import com.devsquid.convertercamera.ui.camera.LoadingOverlay
@@ -105,7 +108,9 @@ import java.util.Date
 
 private const val FULL_TURN = 360f
 private const val REFRESH_SPIN_MILLIS = 800
-
+private const val TOP_SCRIM_ALPHA = 0.5f
+/** The vignette is this many times taller than the top bar. */
+private const val TOP_SCRIM_HEIGHT_FACTOR = 2
 
 @Composable
 fun AppFrame(
@@ -144,12 +149,6 @@ fun AppFrame(
 
         AppFrame(
             snackbarHostState = snackbarHostState,
-            actionButton = {
-                if (contentState == ContentState.CAMERA) {
-                    CaptureButton()
-                }
-            },
-
             topBar = {
                 Column {
                     AppBar (
@@ -263,15 +262,43 @@ fun CaptureRoute(
             }
             with(viewModel) {
                 val state by captureUiState.collectAsStateWithLifecycle()
+                val contentResolver = LocalContext.current.contentResolver
+                // System photo picker: no storage permission needed; returns null if cancelled.
+                val pickPhoto = rememberLauncherForActivityResult(
+                    ActivityResultContracts.PickVisualMedia()
+                ) { uri ->
+                    if (uri != null) scanGalleryImage(uri, contentResolver)
+                }
 
                 Box(modifier) {
+                    // Vignette behind the top bar so its title and buttons stay readable over the feed.
+                    // It runs past the bar and fades out, so there's no hard edge.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(topBarHeight * TOP_SCRIM_HEIGHT_FACTOR)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA),
+                                    0.5f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA / 2),
+                                    1f to Color.Transparent
+                                )
+                            )
+                    )
                     if (state is CaptureUiState.Camera) {
                         val cameraState = state as CaptureUiState.Camera
                         CameraViewer(
                             bindCamera = ::bindCamera,
                             onZoom = ::setZoom,
+                            onCapture = ::captureImage,
+                            onAddPhoto = {
+                                pickPhoto.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            },
                             frozen = cameraState.processing,
-                            topBarHeight = topBarHeight
                         )
                     } else if (state is CaptureUiState.Viewer) {
                         val viewerState = state as CaptureUiState.Viewer
@@ -571,7 +598,7 @@ fun ConversionBar(
 ) {
     Row(modifier = modifier
         .fillMaxWidth()
-        .padding(Dimens.paddingExtraLarge)) {
+        .padding(Dimens.paddingHuge)) {
         CurrencyButton(
             modifier = Modifier.weight(1f),
             onClick = { onNavigateToSelectorRoute(MODE_SET_CONVERT_CURRENCY) },
@@ -620,9 +647,6 @@ fun Preview() {
             Box(Modifier
                 .background(Color.Gray)
                 .fillMaxSize())
-        },
-        actionButton = {
-            CaptureButton(onClick = {})
         },
         bottomBar = {
             Column {

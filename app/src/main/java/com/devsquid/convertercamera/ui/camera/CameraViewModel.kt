@@ -1,11 +1,16 @@
 package com.devsquid.convertercamera.ui.camera
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
@@ -36,7 +41,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.math.BigDecimal
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * ViewModel for the camera content: binds the camera, captures a frame, recognizes the prices on
@@ -157,6 +165,95 @@ class CameraViewModel(
                 throw e
             }
         }
+    }
+
+    /**
+     * Opens a photo picked from the gallery, shows it and scans it for prices, like a capture.
+     *
+     * The image is decoded upright (EXIF orientation applied) and downscaled so its longest side
+     * is at most [MAX_GALLERY_IMAGE_SIDE] pixels. Tracked as [processingJob], so it can be stopped
+     * with [cancelProcessing]. If the photo can't be read, the UI returns to the camera with an
+     * error message.
+     *
+     * @param uri The content URI returned by the photo picker.
+     * @param contentResolver Used to read [uri].
+     */
+    fun scanGalleryImage(uri: Uri, contentResolver: ContentResolver) {
+        processingJob?.cancel()
+        processingJob = viewModelScope.launch {
+            _captureUiState.value = CaptureUiState.Camera(processing = true)
+            try {
+                val bitmap = withContext(Dispatchers.IO) { decodeGalleryImage(contentResolver, uri) }
+                if (bitmap == null) {
+                    _captureUiState.value = CaptureUiState.Camera(errorMsg = "Couldn't open that photo")
+                    return@launch
+                }
+                _captureUiState.value = CaptureUiState.Viewer(image = bitmap, processing = true)
+                val scanner = mlKitTextScanner
+                publish(recognize { scanner.recognizePrices(bitmap) })
+            } catch (e: CancellationException) {
+                clearCapturedImage()
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Decodes [uri] into an upright, software-backed bitmap no larger than
+     * [MAX_GALLERY_IMAGE_SIDE] on its longest side. Blocking; call off the main thread.
+     *
+     * @return The decoded bitmap, or null if the image couldn't be read.
+     */
+    private fun decodeGalleryImage(contentResolver: ContentResolver, uri: Uri): Bitmap? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // ImageDecoder applies the EXIF orientation itself.
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+                // OCR and overlay drawing need readable pixels, so no hardware bitmap.
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = max(info.size.width, info.size.height)
+                if (longest > MAX_GALLERY_IMAGE_SIDE) {
+                    val scale = MAX_GALLERY_IMAGE_SIDE.toFloat() / longest
+                    decoder.setTargetSize(
+                        (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                        (info.size.height * scale).roundToInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        } else {
+            decodeGalleryImageLegacy(contentResolver, uri)
+        }
+    } catch (e: IOException) {
+        Log.e(TAG, "Could not decode gallery image", e)
+        null
+    } catch (e: SecurityException) {
+        Log.e(TAG, "No access to gallery image", e)
+        null
+    }
+
+    /** [decodeGalleryImage] for API 26–27: BitmapFactory with power-of-two sampling plus EXIF rotation. */
+    private fun decodeGalleryImageLegacy(contentResolver: ContentResolver, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_GALLERY_IMAGE_SIDE) {
+            sampleSize *= 2
+        }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+        } ?: return null
+
+        val orientation = contentResolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            else -> 0
+        }
+        return bitmap.rotated(degrees)
     }
 
     /**
@@ -421,6 +518,9 @@ class CameraViewModel(
 
     companion object {
         private const val TAG = "CameraViewModel"
+
+        /** Longest side, in pixels, a gallery photo is downscaled to before scanning. */
+        private const val MAX_GALLERY_IMAGE_SIDE = 4096
     }
 }
 

@@ -5,20 +5,25 @@ import android.graphics.Bitmap
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -46,33 +51,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.dialog.PermissionRequestDialog
 import com.devsquid.convertercamera.ui.dialog.SettingsDialog
 import com.devsquid.convertercamera.ui.theme.Dimens
-import org.koin.androidx.compose.koinViewModel
 
-private const val TOP_SCRIM_ALPHA = 0.5f
-/** The vignette is this many times taller than the top bar. */
-private const val TOP_SCRIM_HEIGHT_FACTOR = 2
+private val ADD_PHOTO_BUTTON_SIZE = 48.dp
+private val ADD_PHOTO_BORDER_WIDTH = 2.dp
 
 @Composable
-fun CaptureButton(viewModel: CameraViewModel = koinViewModel()) {
-    with (viewModel) {
-        val state by captureUiState.collectAsStateWithLifecycle()
-        if (state is CaptureUiState.Camera && !state.processing) {
-            CaptureButton(::captureImage)
-        }
-    }
-}
-
-@Composable
-fun CaptureButton(onClick: () -> Unit) {
+fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
-            .padding(Dimens.paddingHuge)
+        modifier = modifier
             .height(Dimens.iconButtonSize)
             .width(Dimens.iconButtonSize)
 
@@ -105,6 +96,26 @@ fun CaptureButton(onClick: () -> Unit) {
 
 
 @Composable
+fun AddPhotoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(ADD_PHOTO_BUTTON_SIZE)
+            .border(ADD_PHOTO_BORDER_WIDTH, Color.White, CircleShape)
+            .alpha(0.7f),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = Color.Black,
+            contentColor = Color.White
+        )
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.AddPhotoAlternate,
+            contentDescription = stringResource(R.string.add_photo)
+        )
+    }
+}
+
+@Composable
 fun CameraViewer(
     bindCamera: suspend (
         context: Context,
@@ -112,9 +123,10 @@ fun CameraViewer(
         previewView: PreviewView
     ) -> Unit,
     onZoom: (Float) -> Unit,
+    onCapture: () -> Unit,
     frozen: Boolean = false,
-    /** Height of the app's top bar (including the status bar) drawn over the viewfinder. */
-    topBarHeight: Dp = Dimens.topBarHeight,
+    /** Called by the add-photo button to the left of the capture button. */
+    onAddPhoto: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -151,20 +163,22 @@ fun CameraViewer(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        // Vignette behind the top bar so its title and buttons stay readable over the feed.
-        // It runs past the bar and fades out, so there's no hard edge.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(topBarHeight * TOP_SCRIM_HEIGHT_FACTOR)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA),
-                        0.5f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA / 2),
-                        1f to Color.Transparent
-                    )
-                )
-        )
+        if (!frozen) {
+            // Equal-weight side slots keep the capture button centered.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = Dimens.paddingHuge)
+                    .align(Alignment.BottomCenter),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    AddPhotoButton(onClick = onAddPhoto)
+                }
+                CaptureButton(onClick = onCapture)
+                Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
