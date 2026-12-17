@@ -2,6 +2,7 @@ package com.devsquid.convertercamera.ui.camera
 
 import android.content.Context
 import android.util.Size
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
@@ -28,6 +29,8 @@ class Camera(private val executor: Executor) {
 
     private var imageCapture: ImageCapture? = null
     private var cameraControl: CameraControl? = null
+    private var tiltSensor: TiltSensor? = null
+    private var tiltLifecycleOwner: LifecycleOwner? = null
 
     /** True if the bound camera has a flash unit (so the torch can be used). */
     var hasFlashUnit: Boolean = false
@@ -77,6 +80,39 @@ class Camera(private val executor: Executor) {
         )
         this.cameraControl = camera.cameraControl
         this.hasFlashUnit = camera.cameraInfo.hasFlashUnit()
+
+        // Track the phone's tilt while the camera is in use, for leveling captured frames.
+        val sensor = tiltSensor ?: TiltSensor(context).also { tiltSensor = it }
+        if (tiltLifecycleOwner !== lifecycleOwner) {
+            tiltLifecycleOwner?.lifecycle?.removeObserver(sensor)
+            lifecycleOwner.lifecycle.addObserver(sensor)
+            tiltLifecycleOwner = lifecycleOwner
+        }
+    }
+
+    /**
+     * How far the phone is rolled away from the orientation captured frames are made upright for
+     * (the capture's target rotation, i.e. the display's). Read it when the shutter is pressed.
+     *
+     * @return clockwise roll in degrees, in (-180, 180]; 0 if unknown (no sensor, no camera
+     *   bound, or the phone is held nearly flat).
+     */
+    fun tiltDegrees(): Float {
+        val roll = tiltSensor?.rollDegrees() ?: return 0f
+        // A display rotated 90 degrees means the phone was turned 90 degrees counterclockwise,
+        // so the frame's upright orientation already accounts for that much roll.
+        val displayDegrees = when (imageCapture?.targetRotation ?: return 0f) {
+            Surface.ROTATION_90 -> 90f
+            Surface.ROTATION_180 -> 180f
+            Surface.ROTATION_270 -> 270f
+            else -> 0f
+        }
+        val tilt = (roll + displayDegrees) % 360f
+        return when {
+            tilt > 180f -> tilt - 360f
+            tilt <= -180f -> tilt + 360f
+            else -> tilt
+        }
     }
 
     suspend fun captureImage(): ImageProxy? {

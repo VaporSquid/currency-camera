@@ -267,6 +267,7 @@ fun ConvertedPriceOverlay(
                 top = letterboxY + overlay.rectInBitmapCoords.top * fitScale,
                 widthPx = widthPx,
                 heightPx = heightPx,
+                rotation = overlay.rotation,
                 onPriceTapped = onPriceTapped,
                 onPriceLongTapped = onPriceLongTapped
             )
@@ -283,6 +284,8 @@ fun OverlayTextBox(
     heightPx: Float,
     onPriceTapped: (OverlayText) -> Unit,
     onPriceLongTapped: (OverlayText) -> Unit,
+    /** Clockwise rotation, in degrees, of the label around the recognized text rect's center. */
+    rotation: Float = 0f,
 ) {
     // Values that may include a misread ¥ are drawn red so the user double-checks them.
     val containerColor =
@@ -325,6 +328,22 @@ fun OverlayTextBox(
                     placeable.place((right - placeable.width).roundToInt(), top.roundToInt())
                 }
             }
+            // Follow the text's angle. Pivot on the recognized rect's center, which sits at
+            // (width - widthPx / 2, heightPx / 2) in the label, since the label is anchored to
+            // the rect's top-right corner. Taps are rotated along with the label.
+            .then(
+                if (rotation != 0f) {
+                    Modifier.graphicsLayer {
+                        rotationZ = rotation
+                        if (size.width > 0f && size.height > 0f) {
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = (size.width - widthPx / 2) / size.width,
+                                pivotFractionY = (heightPx / 2) / size.height
+                            )
+                        }
+                    }
+                } else Modifier
+            )
             .height(height = with(density) { boxHeightPx.toDp() + Dimens.spacingMedium })
             .combinedClickable(
                 onClick = { onPriceTapped(data) },

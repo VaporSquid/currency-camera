@@ -267,6 +267,8 @@ class CameraViewModel(
      * @param scanner The text scanner used to recognize prices on the captured frame.
      */
     private suspend fun captureAndScan(scanner: TextScanner) = coroutineScope {
+        // The tilt at the moment the shutter is pressed, so the scanner can level the frame.
+        val tiltDegrees = camera.tiltDegrees()
         val image = try {
             camera.captureImage()
         } catch (e: ImageCaptureException) {
@@ -281,7 +283,7 @@ class CameraViewModel(
 
         val displayJob = showForDisplay(image)
 
-        val results = recognize { scanner.recognizePrices(image) }
+        val results = recognize { scanner.recognizePrices(image, tiltDegrees) }
         // publish() only applies to the Viewer state, so wait for the image to be shown first;
         // otherwise a fast recognition would be dropped and the spinner never cleared.
         displayJob?.join()
@@ -436,6 +438,7 @@ class CameraViewModel(
         hidden = likelyNotPrice,
         possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
         sign = sign,
+        rotation = rotation,
     )
 
     /**
@@ -532,7 +535,8 @@ class CameraViewModel(
  * A recognized price drawn on top of the captured image.
  *
  * @property id Unique id of the recognized price, used to show or hide it.
- * @property rectInBitmapCoords Where the price was found, in the captured bitmap's pixel coordinates.
+ * @property rectInBitmapCoords Where the price was found, in the captured bitmap's pixel coordinates,
+ *   before [rotation] is applied around its center.
  * @property originalValue The parsed price in the source currency.
  * @property originalText The text as it was read from the image.
  * @property replacementText The converted price text drawn in place of [originalText].
@@ -551,6 +555,8 @@ data class OverlayText(
     val possibleMisread: Boolean = false,
     /** "-" or "+" printed before the price, kept in front of [replacementText]. */
     val sign: String = "",
+    /** Clockwise rotation, in degrees, of the price box around the center of [rectInBitmapCoords]. */
+    val rotation: Float = 0f,
 )
 
 /**
