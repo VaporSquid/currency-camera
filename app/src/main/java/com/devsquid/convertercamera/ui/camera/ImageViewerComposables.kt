@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.RectF
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -126,6 +126,12 @@ private const val MIN_SCALE_FIT = 1f
 private val MIN_OVERLAY_FONT_SIZE = 4.sp
 
 private const val HIDDEN_OVERLAY_ALPHA = 0.30f
+
+/** Opacity of a label drawn in theme colors; labels in colors sampled from the photo are opaque. */
+private const val THEMED_OVERLAY_ALPHA = 0.9f
+
+/** Outline marking a possible ¥ misread on a label drawn in the photo's colors. */
+private val MISREAD_OUTLINE_WIDTH = 2.dp
 
 @Composable
 fun ZoomableImageViewer(
@@ -287,11 +293,22 @@ fun OverlayTextBox(
     /** Clockwise rotation, in degrees, of the label around the recognized text rect's center. */
     rotation: Float = 0f,
 ) {
-    // Values that may include a misread ¥ are drawn red so the user double-checks them.
-    val containerColor =
-        if (data.possibleMisread) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.secondaryContainer
-    val contentColor =
-        if (data.possibleMisread) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer
+    // With colors sampled from the photo, the label is drawn in the tag's own background and ink
+    // so it blends in, and a possible ¥ misread is marked with a red outline. Without them, it
+    // falls back to theme colors, with misreads drawn in red.
+    val sampled = data.colors
+    val containerColor = when {
+        sampled != null -> Color(sampled.background)
+        data.possibleMisread -> MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        sampled != null -> Color(sampled.text)
+        data.possibleMisread -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val containerAlpha = if (sampled != null) 1f else THEMED_OVERLAY_ALPHA
+    val misreadOutline = MaterialTheme.colorScheme.error
     val baseStyle = MaterialTheme.typography.bodyLarge.copy(
         color = contentColor,
         fontWeight = FontWeight.Bold,
@@ -315,8 +332,6 @@ fun OverlayTextBox(
     // Shrink to fit the recognized width, but not so far that the text drops below the minimum.
     val scaleFactor = maxOf(fitWidthScale, minFontPx / fontPx)
     val boxHeightPx = maxOf(heightPx, minFontPx)
-
-    val shape = RoundedCornerShape(Dimens.cornerRadiusSmall)
 
     Box(
         contentAlignment = Alignment.Center,
@@ -354,13 +369,16 @@ fun OverlayTextBox(
                     // Faint marker so a hidden label can be found and long-pressed to show again.
                     Modifier.background(
                         color = Color.White.copy(alpha = HIDDEN_OVERLAY_ALPHA),
-                        shape = shape
                     )
                 } else {
                     Modifier
                         .background(
-                            color = containerColor.copy(alpha = 0.9f),
-                            shape = shape
+                            color = containerColor.copy(alpha = containerAlpha),
+                        )
+                        .then(
+                            if (sampled != null && data.possibleMisread)
+                                Modifier.border(MISREAD_OUTLINE_WIDTH, misreadOutline)
+                            else Modifier
                         )
                 }
             ).graphicsLayer {

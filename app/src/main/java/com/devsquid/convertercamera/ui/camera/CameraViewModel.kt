@@ -401,18 +401,27 @@ class CameraViewModel(
      * unchanged. Sets a "No price tags found" error when nothing displayable remains, and clears
      * the processing flag.
      *
+     * Each overlay gets the background and text colors of the photo under its price (see
+     * [sampleLabelColors]), sampled off the main thread, so its label blends into the tag.
+     *
      * @param results The prices recognized on the current image.
      */
-    private fun publish(results: List<ScannedTextData>) {
+    private suspend fun publish(results: List<ScannedTextData>) {
         val fromIsoCode = priceConverter.fromIsoCode()
         val displayable = results.filter { priceConverter.convertPrice(it.originalValue) > BigDecimal.ZERO }
+
+        val image = (_captureUiState.value as? CaptureUiState.Viewer)?.image
+        val colors = if (image == null) emptyMap() else withContext(Dispatchers.Default) {
+            displayable.associate { it.id to sampleLabelColors(image, it.rect, it.rotation) }
+        }
 
         _captureUiState.update { current ->
             if (current is CaptureUiState.Viewer)
                 current.copy(
                     // Re-convert in case the currencies changed while the scan was running.
                     overlays = displayable.map {
-                        it.toOverlayText(fromIsoCode).reconverted(fromIsoCode, priceConverter.toIsoCode())
+                        it.toOverlayText(fromIsoCode, colors[it.id].takeIf { current.image === image })
+                            .reconverted(fromIsoCode, priceConverter.toIsoCode())
                     },
                     errorMsg = if (displayable.isEmpty()) "No price tags found" else "",
                     processing = false
@@ -426,9 +435,10 @@ class CameraViewModel(
      *
      * @receiver The recognized price and its location in bitmap coordinates.
      * @param fromIsoCode ISO 4217 code of the source currency, used to flag a possible ¥ misread.
+     * @param colors Colors sampled from the image under the price, or null to use the theme's.
      * @return The [OverlayText] for this price; it starts hidden if it is likely not a price.
      */
-    private fun ScannedTextData.toOverlayText(fromIsoCode: String) = OverlayText(
+    private fun ScannedTextData.toOverlayText(fromIsoCode: String, colors: LabelColors?) = OverlayText(
         id = id,
         rectInBitmapCoords = RectF(rect),
         originalText = originalText,
@@ -439,6 +449,7 @@ class CameraViewModel(
         possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
         sign = sign,
         rotation = rotation,
+        colors = colors,
     )
 
     /**
@@ -557,6 +568,8 @@ data class OverlayText(
     val sign: String = "",
     /** Clockwise rotation, in degrees, of the price box around the center of [rectInBitmapCoords]. */
     val rotation: Float = 0f,
+    /** Background and text colors sampled from the image under the price; null to use the theme's. */
+    val colors: LabelColors? = null,
 )
 
 /**
