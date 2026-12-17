@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Camverter</string>
+    <string name="app_name">Currency Camera</string>
     <string name="enable_camera_dialog_message">Enable camera access in Settings to continue.</string>
     <string name="dialog_camera_access_required_message">Camera access is needed to scan numbers.</string>
     <string name="dialog_camera_access_required_title">Camera Required</string>

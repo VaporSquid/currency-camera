@@ -10,6 +10,24 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -94,6 +112,7 @@ import com.devsquid.convertercamera.ui.camera.CameraViewer
 import com.devsquid.convertercamera.ui.camera.CaptureUiState
 import com.devsquid.convertercamera.ui.camera.DisplayImage
 import com.devsquid.convertercamera.ui.camera.LoadingOverlay
+import com.devsquid.convertercamera.ui.camera.gestureFadeSpec
 import com.devsquid.convertercamera.ui.camera.RationaleDialog
 import com.devsquid.convertercamera.ui.camera.SettingsDialog
 import com.devsquid.convertercamera.ui.dialog.PermissionStatus
@@ -110,6 +129,13 @@ private const val REFRESH_SPIN_MILLIS = 800
 private const val TOP_SCRIM_ALPHA = 0.5f
 /** The vignette is this many times taller than the top bar. */
 private const val TOP_SCRIM_HEIGHT_FACTOR = 2
+/** Releasing the pulled conversion bar past this fraction of the way up opens the calculator. */
+private const val PULL_COMPLETE_FRACTION = 0.3f
+/** An upward fling faster than this (px/s) opens the calculator regardless of distance. */
+private const val PULL_FLING_VELOCITY = 1000f
+private const val PULL_SETTLE_MILLIS = 200
+private const val CALCULATOR_FADE_IN_MILLIS = 250
+private const val CAMERA_REVEAL_MILLIS = 300
 
 @Composable
 fun AppFrame(
@@ -126,12 +152,58 @@ fun AppFrame(
     var showKeyboardRequest by remember { mutableIntStateOf(0) }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
+    // Pull-up gesture on the camera's conversion bar that switches to the calculator.
+    // pullOffset: how far the bar has been dragged up (px), 0..pullDistance, where pullDistance
+    // is from its resting place above the camera to its place under the app bar.
+    var pullOffset by remember { mutableFloatStateOf(0f) }
+    var barRestTop by remember { mutableFloatStateOf(0f) }
+    var appBarBottom by remember { mutableFloatStateOf(0f) }
+    val pullDistance = (barRestTop - appBarBottom).coerceAtLeast(0f)
+    var pulling by remember { mutableStateOf(false) }
+    // Set when the pull completes so the calculator fades in.
+    var fadeInCalculator by remember { mutableStateOf(false) }
+
+    // Pull-down gesture on the calculator's conversion bar that switches to the camera.
+    // pushOffset: how far the bar has been dragged down (px), 0..pushDistance, where pushDistance
+    // is from its place under the app bar to where it rests above the camera (bottom of the
+    // screen, above the navigation bar).
+    var pushOffset by remember { mutableFloatStateOf(0f) }
+    var calculatorBarTop by remember { mutableFloatStateOf(0f) }
+    var calculatorBarHeight by remember { mutableFloatStateOf(0f) }
+    var rootHeight by remember { mutableFloatStateOf(0f) }
+    val navigationBarBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+    val pushDistance =
+        (rootHeight - navigationBarBottom - calculatorBarHeight - calculatorBarTop).coerceAtLeast(0f)
+    var pushing by remember { mutableStateOf(false) }
+    // The calculator content and toolbar fade out as soon as the pull-down starts, like the
+    // camera controls do for the pull-up, and back in if it's cancelled.
+    val calculatorContentVisible = !pushing && pushOffset == 0f
+    val calculatorContentAlpha by animateFloatAsState(
+        targetValue = if (calculatorContentVisible) 1f else 0f,
+        animationSpec = gestureFadeSpec(calculatorContentVisible),
+        label = "calculatorContentAlpha"
+    )
+    // Set when the pull-down completes so the viewfinder grows in from the top.
+    var revealCamera by remember { mutableStateOf(false) }
+
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
         val contentState by contentState.collectAsStateWithLifecycle()
         val lastUpdated by lastUpdated.collectAsStateWithLifecycle()
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
         val isCalculator = contentState == ContentState.CALCULATOR
+
+        // A completed pull keeps the bar at the top until the calculator is showing, so it
+        // doesn't flash back to the bottom for a frame.
+        LaunchedEffect(contentState) {
+            if (isCalculator) {
+                pullOffset = 0f
+                pulling = false
+            } else {
+                pushOffset = 0f
+                pushing = false
+            }
+        }
 
         // Shared by both layouts: above the calculator, below the camera.
         val conversionBar: @Composable () -> Unit = {
@@ -149,6 +221,10 @@ fun AppFrame(
                 Column {
                     AppBar (
                         title = stringResource(R.string.app_name),
+                        // Where the pulled-up conversion bar stops (see pullDistance).
+                        modifier = Modifier.onGloballyPositioned {
+                            appBarBottom = it.boundsInRoot().bottom
+                        },
                         textColor =
                             if (contentState == ContentState.CAMERA) Color.White
                             else MaterialTheme.colorScheme.onBackground,
@@ -171,7 +247,50 @@ fun AppFrame(
                             onRefresh = ::refreshCurrencyData
                         )
                     }
-                    if (contentState == ContentState.CALCULATOR) conversionBar()
+                    if (contentState == ContentState.CALCULATOR) {
+                        Box(
+                            Modifier
+                                .onGloballyPositioned {
+                                    if (pushOffset == 0f) {
+                                        calculatorBarTop = it.positionInRoot().y
+                                        calculatorBarHeight = it.size.height.toFloat()
+                                        rootHeight =
+                                            it.findRootCoordinates().size.height.toFloat()
+                                    }
+                                }
+                                .offset { IntOffset(0, pushOffset.roundToInt()) }
+                                .draggable(
+                                    orientation = Orientation.Vertical,
+                                    state = rememberDraggableState { delta ->
+                                        pushOffset = (pushOffset + delta).coerceIn(0f, pushDistance)
+                                    },
+                                    onDragStarted = {
+                                        pushing = true
+                                        keyboard?.hide()
+                                    },
+                                    onDragStopped = { velocity ->
+                                        // Downward velocity is positive.
+                                        val complete = pushDistance > 0f && (
+                                            pushOffset > pushDistance * PULL_COMPLETE_FRACTION ||
+                                                velocity > PULL_FLING_VELOCITY)
+                                        animate(
+                                            initialValue = pushOffset,
+                                            targetValue = if (complete) pushDistance else 0f,
+                                            initialVelocity = velocity,
+                                            animationSpec = tween(PULL_SETTLE_MILLIS)
+                                        ) { value, _ -> pushOffset = value }
+                                        if (complete) {
+                                            revealCamera = true
+                                            setContentState(ContentState.CAMERA)
+                                        } else {
+                                            pushing = false
+                                        }
+                                    }
+                                )
+                        ) {
+                            conversionBar()
+                        }
+                    }
                 }
 
 
@@ -179,11 +298,45 @@ fun AppFrame(
             bottomBarAboveKeyboard = isCalculator,
             bottomBar = {
                 if (contentState == ContentState.CAMERA) {
-                    // Camera: only the conversion bar; back returns to the calculator.
-                    conversionBar()
+                    Box(
+                        Modifier
+                            .onGloballyPositioned {
+                                if (pullOffset == 0f) barRestTop = it.positionInRoot().y
+                            }
+                            .offset { IntOffset(0, -pullOffset.roundToInt()) }
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = rememberDraggableState { delta ->
+                                    pullOffset = (pullOffset - delta).coerceIn(0f, pullDistance)
+                                },
+                                onDragStarted = { pulling = true },
+                                onDragStopped = { velocity ->
+                                    // Upward velocity is negative.
+                                    val complete = pullDistance > 0f && (
+                                        pullOffset > pullDistance * PULL_COMPLETE_FRACTION ||
+                                            velocity < -PULL_FLING_VELOCITY)
+                                    animate(
+                                        initialValue = pullOffset,
+                                        targetValue = if (complete) pullDistance else 0f,
+                                        initialVelocity = -velocity,
+                                        animationSpec = tween(PULL_SETTLE_MILLIS)
+                                    ) { value, _ -> pullOffset = value }
+                                    if (complete) {
+                                        fadeInCalculator = true
+                                        setContentState(ContentState.CALCULATOR)
+                                    } else {
+                                        pulling = false
+                                    }
+                                }
+                            )
+                    ) {
+                        conversionBar()
+                    }
                 } else {
                     BottomToolbar(
                         contentState,
+                        // Fades out when the conversion bar is pulled down.
+                        modifier = Modifier.graphicsLayer { alpha = calculatorContentAlpha },
                         keyboardVisible = keyboardVisible,
                         onToggleKeyboard = {
                             if (keyboardVisible) keyboard?.hide() else showKeyboardRequest++
@@ -199,9 +352,21 @@ fun AppFrame(
             // Content Area
             when (contentState) {
                 ContentState.CALCULATOR -> {
+                    // Fades in after the pull-up gesture; otherwise shown immediately.
+                    val calculatorAlpha = remember { Animatable(if (fadeInCalculator) 0f else 1f) }
+                    LaunchedEffect(Unit) {
+                        if (fadeInCalculator) {
+                            calculatorAlpha.animateTo(1f, tween(CALCULATOR_FADE_IN_MILLIS))
+                            fadeInCalculator = false
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            // Also fades out when the conversion bar is pulled down.
+                            .graphicsLayer {
+                                alpha = calculatorAlpha.value * calculatorContentAlpha
+                            }
                             .background(Color(0x000000))
                             .padding(top = contentPadding.calculateTopPadding())
                     ) {
@@ -219,9 +384,48 @@ fun AppFrame(
                 }
                 ContentState.CAMERA -> {
                     val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
+                    // After the pull-down, the viewfinder grows from the top down to the bar
+                    // (the reverse of the pull-up shrink); otherwise it's shown immediately.
+                    val cameraHidden = remember { Animatable(if (revealCamera) 1f else 0f) }
+                    LaunchedEffect(Unit) {
+                        if (revealCamera) {
+                            cameraHidden.animateTo(
+                                0f,
+                                tween(CAMERA_REVEAL_MILLIS, easing = FastOutSlowInEasing)
+                            )
+                            revealCamera = false
+                        }
+                    }
                     CaptureRoute(
                         topBarHeight = contentPadding.calculateTopPadding(),
-                        modifier = Modifier.fillMaxSize(),
+                        // Shrinks the viewfinder from the bottom as the bar is pulled up,
+                        // until it's gone when the bar reaches the top.
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val pullProgress =
+                                    if (pullDistance > 0f) (pullOffset / pullDistance).coerceIn(0f, 1f)
+                                    else 0f
+                                val progress = maxOf(pullProgress, cameraHidden.value)
+                                if (progress > 0f) {
+                                    val radius = CornerRadius(Dimens.cornerRadiusLarge.toPx())
+                                    clip = true
+                                    shape = GenericShape { size, _ ->
+                                        addRoundRect(
+                                            RoundRect(
+                                                left = 0f,
+                                                top = 0f,
+                                                right = size.width,
+                                                bottom = size.height * (1f - progress),
+                                                bottomLeftCornerRadius = radius,
+                                                bottomRightCornerRadius = radius
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                        // Hidden while pulling, and until the reveal after a pull-down ends.
+                        controlsVisible = !pulling && pullOffset == 0f && !revealCamera,
                         snackbarHostState = snackbarHostState,
                         coroutineScope = scope,
                         onBack = returnToCalculator,
@@ -241,12 +445,13 @@ fun AppFrame(
 @Composable
 fun AppBar(
     title: String,
+    modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onBackground,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
     ) {
@@ -284,6 +489,8 @@ fun AppBar(
 fun CaptureRoute(
     topBarHeight: Dp,
     modifier: Modifier = Modifier,
+    /** False hides (fades out) the camera buttons, e.g. while the conversion bar is pulled. */
+    controlsVisible: Boolean = true,
     viewModel: CameraViewModel = koinViewModel(),
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
@@ -324,6 +531,7 @@ fun CaptureRoute(
                                 )
                             },
                             frozen = cameraState.processing,
+                            controlsVisible = controlsVisible,
                             flashAvailable = hasFlashUnit,
                             flashOn = torchEnabled,
                             onToggleFlash = ::toggleTorch,

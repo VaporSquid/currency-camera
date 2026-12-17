@@ -3,6 +3,11 @@ package com.devsquid.convertercamera.ui.camera
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -57,6 +63,21 @@ import com.devsquid.convertercamera.ui.dialog.SettingsDialog
 import com.devsquid.convertercamera.ui.theme.Dimens
 
 private val CONTROL_BUTTON_SIZE = 48.dp
+private const val CONTROLS_FADE_OUT_MILLIS = 150
+private const val CONTROLS_FADE_IN_MILLIS = 220
+
+/**
+ * Fade used when a pull gesture hides UI: out quickly (eased to speed up) so it clears the
+ * gesture, back in a little slower (eased to settle). Shared by the camera controls and the
+ * calculator content.
+ *
+ * @param visible The target state: true when fading in, false when fading out.
+ */
+internal fun gestureFadeSpec(visible: Boolean): AnimationSpec<Float> =
+    if (visible) tween(CONTROLS_FADE_IN_MILLIS, easing = LinearOutSlowInEasing)
+    else tween(CONTROLS_FADE_OUT_MILLIS, easing = FastOutLinearInEasing)
+/** Scale of the camera controls when fully faded out. */
+private const val CONTROLS_HIDDEN_SCALE = 0.9f
 private val CONTROL_BUTTON_BORDER_WIDTH = 2.dp
 
 @Composable
@@ -151,6 +172,8 @@ fun CameraViewer(
     onZoom: (Float) -> Unit,
     onCapture: () -> Unit,
     frozen: Boolean = false,
+    /** False fades out the capture, add-photo and flash buttons. */
+    controlsVisible: Boolean = true,
     /** Called by the add-photo button to the left of the capture button. */
     onAddPhoto: () -> Unit = {},
     /** Show the flash toggle to the right of the capture button (the camera has a flash). */
@@ -160,7 +183,21 @@ fun CameraViewer(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewView = remember { PreviewView(context) }
+    // COMPATIBLE (TextureView) so the preview respects Compose clipping, e.g. the rounded
+    // corners and the shrink when the conversion bar is pulled up; a SurfaceView ignores both.
+    val previewView = remember {
+        PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    // Eased fade: out quickly so the controls clear the gesture, in a little slower and settling.
+    val controlsAlpha by animateFloatAsState(
+        targetValue = if (controlsVisible) 1f else 0f,
+        animationSpec = gestureFadeSpec(controlsVisible),
+        label = "cameraControlsAlpha"
+    )
+    // A slight scale with the fade, so the controls ease in and out rather than just blink.
+    val controlsScale = CONTROLS_HIDDEN_SCALE + (1f - CONTROLS_HIDDEN_SCALE) * controlsAlpha
     var zoomRatio by remember { mutableFloatStateOf(1f) }
     // Snapshot of the preview shown on top of the live feed while frozen.
     var frozenFrame by remember { mutableStateOf<Bitmap?>(null) }
@@ -199,7 +236,12 @@ fun CameraViewer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = Dimens.paddingHuge)
-                    .align(Alignment.BottomCenter),
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        alpha = controlsAlpha
+                        scaleX = controlsScale
+                        scaleY = controlsScale
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
