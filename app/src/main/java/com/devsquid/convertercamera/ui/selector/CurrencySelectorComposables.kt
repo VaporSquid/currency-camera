@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,13 +28,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
 import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
@@ -43,9 +48,13 @@ import org.koin.androidx.compose.koinViewModel
 fun CurrencySelectorScreen(viewModel: CurrencySelectorViewModel = koinViewModel(), onBack: () -> Unit) {
     val currenciesState by viewModel.currenciesState.collectAsStateWithLifecycle()
     val filterQuery by viewModel.filterQuery.collectAsStateWithLifecycle()
+    val recentsState by viewModel.recentsState.collectAsStateWithLifecycle()
+    val selectedIsoCode by viewModel.selectedIsoCode.collectAsStateWithLifecycle()
 
     CurrencySelector(
         currencies = currenciesState,
+        recents = recentsState,
+        selectedIsoCode = selectedIsoCode,
         filterQuery = filterQuery,
         mode = viewModel.mode,
         onFilter = viewModel::onFilter,
@@ -57,6 +66,8 @@ fun CurrencySelectorScreen(viewModel: CurrencySelectorViewModel = koinViewModel(
 @Composable
 fun CurrencySelector(
     currencies: List<CurrencyListItemData>,
+    recents: List<CurrencyListItemData>,
+    selectedIsoCode: String?,
     filterQuery: String,
     mode: Int,
     onFilter: (String) -> Unit,
@@ -122,6 +133,8 @@ fun CurrencySelector(
             ) {
                 CurrencyList(
                     currencies,
+                    recents,
+                    selectedIsoCode,
                     onSelect,
                     onBack
                 )
@@ -143,15 +156,17 @@ fun CurrencyListItem(
     )
     Box(
         Modifier
-            .background(
-                if (highlight) MaterialTheme.colorScheme.surfaceVariant
-                else Color.Transparent
-            )
+            .padding(horizontal = Dimens.paddingMedium)
+            .clip(CircleShape)
+            .background(if (highlight) SelectedPillColor else Color.Transparent)
             .clickable { onClick() }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(Dimens.paddingHuge, Dimens.paddingExtraLarge)
+            modifier = Modifier.padding(
+                horizontal = Dimens.paddingHuge - Dimens.paddingMedium,
+                vertical = Dimens.paddingExtraLarge
+            )
         ) {
             Text(
                 text = currencyName,
@@ -162,7 +177,8 @@ fun CurrencyListItem(
             )
             Text(
                 text = isoCode,
-                style = labelStyle
+                style = labelStyle,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -171,15 +187,36 @@ fun CurrencyListItem(
 @Composable
 fun CurrencyList(
     convertedCurrencyList: List<CurrencyListItemData>,
+    recents: List<CurrencyListItemData>,
+    selectedIsoCode: String?,
     onSelect: (String) -> Unit,
     onBack: () -> Unit
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        items(convertedCurrencyList.size) { index ->
-            val item = convertedCurrencyList[index]
+        if (recents.isNotEmpty()) {
+            item(key = "header_recents") {
+                CurrencySectionHeader(stringResource(R.string.recents))
+            }
+            items(recents, key = { "recent_${it.isoCode}" }) { item ->
+                CurrencyListItem(
+                    currencyName = item.name,
+                    isoCode = item.isoCode,
+                    highlight = item.isoCode == selectedIsoCode,
+                    onClick = {
+                        onSelect(item.isoCode)
+                        onBack()
+                    },
+                )
+            }
+            item(key = "header_all") {
+                CurrencySectionHeader(stringResource(R.string.all_currencies))
+            }
+        }
+        items(convertedCurrencyList, key = { it.isoCode }) { item ->
             CurrencyListItem(
                 currencyName = item.name,
                 isoCode = item.isoCode,
+                highlight = item.isoCode == selectedIsoCode,
                 onClick = {
                     onSelect(item.isoCode)
                     onBack()
@@ -188,6 +225,28 @@ fun CurrencyList(
         }
     }
 }
+
+@Composable
+private fun CurrencySectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECTION_HEADER_ALPHA),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = Dimens.paddingHuge,
+                end = Dimens.paddingHuge,
+                top = Dimens.paddingExtraLarge,
+                bottom = Dimens.paddingMedium
+            )
+    )
+}
+
+private const val SECTION_HEADER_ALPHA = 0.6f
+
+/** Grey pill behind the currently selected currency; readable on light and dark backgrounds. */
+private val SelectedPillColor = Color.Gray.copy(alpha = 0.3f)
 
 @Composable
 fun EmptyListView(modifier: Modifier) {
@@ -217,6 +276,11 @@ fun PreviewRatesList() {
             CurrencyListItemData(isoCode = "USD", name = "US Dollar"),
             CurrencyListItemData(isoCode = "STD", name = "Sao Tome and Principe Dobra (pre-2018)")
         ),
+        recents = listOf(
+            CurrencyListItemData(isoCode = "JPY", name = "Japanese Yen"),
+            CurrencyListItemData(isoCode = "USD", name = "US Dollar"),
+        ),
+        selectedIsoCode = "JPY",
         filterQuery = "",
         mode = 0,
         onFilter = { _: String ->  },

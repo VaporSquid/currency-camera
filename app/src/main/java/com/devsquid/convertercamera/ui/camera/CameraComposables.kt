@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -32,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -41,6 +41,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
@@ -53,6 +54,8 @@ import com.devsquid.convertercamera.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
 
 private const val TOP_SCRIM_ALPHA = 0.5f
+/** The vignette is this many times taller than the top bar. */
+private const val TOP_SCRIM_HEIGHT_FACTOR = 2
 
 @Composable
 fun CaptureButton(viewModel: CameraViewModel = koinViewModel()) {
@@ -110,6 +113,8 @@ fun CameraViewer(
     ) -> Unit,
     onZoom: (Float) -> Unit,
     frozen: Boolean = false,
+    /** Height of the app's top bar (including the status bar) drawn over the viewfinder. */
+    topBarHeight: Dp = Dimens.topBarHeight,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -146,12 +151,19 @@ fun CameraViewer(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        Box (
-            Modifier.background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = TOP_SCRIM_ALPHA), Color.Transparent)
+        // Vignette behind the top bar so its title and buttons stay readable over the feed.
+        // It runs past the bar and fades out, so there's no hard edge.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(topBarHeight * TOP_SCRIM_HEIGHT_FACTOR)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA),
+                        0.5f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA / 2),
+                        1f to Color.Transparent
+                    )
                 )
-            )
         )
     }
 }

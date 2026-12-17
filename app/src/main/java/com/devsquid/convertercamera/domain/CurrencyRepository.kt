@@ -58,6 +58,13 @@ class CurrencyRepository(private val currencyDataDao: CurrencyDataDao) {
         }
 
     /**
+     * Exposes when the currency data was last refreshed from the remote API.
+     *
+     * @return  [Flow] of the latest refresh time, or null if no data has been stored yet
+     */
+    fun observeLastUpdated(): Flow<Date?> = currencyDataDao.lastUpdatedFlow()
+
+    /**
      * Extension function to convert domain layer [CurrencyRate] to database layer [CurrencyData]
      *
      * @param timestamp the time of object creation

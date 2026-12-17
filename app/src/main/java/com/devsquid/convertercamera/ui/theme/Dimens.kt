@@ -17,6 +17,7 @@ object Dimens {
     val iconButtonSize = 84.dp
     val innerFabSize = 72.dp
     val topBarHeight = 48.dp
+    val toolbarHeight = 48.dp
     
     val cornerRadiusSmall = 4.dp
     val cornerRadiusMedium = 12.dp

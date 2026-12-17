@@ -6,15 +6,20 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.devsquid.convertercamera.FROM_CURRENCY_ISO
+import com.devsquid.convertercamera.MAX_RECENT_CURRENCIES
+import com.devsquid.convertercamera.RECENT_CURRENCIES
 import com.devsquid.convertercamera.TO_CURRENCY_ISO
 import com.devsquid.convertercamera.domain.CurrencyRate
 import com.devsquid.convertercamera.domain.CurrencyRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,6 +52,30 @@ class SessionRepository(
         }.stateIn(appScope, SharingStarted.Eagerly, null)
 
     val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+    /** ISO codes of the most recently selected currencies, most recent first (at most 10). */
+    val recentCurrencies: Flow<List<String>> = context.dataStore.data
+        .map { it[RECENT_CURRENCIES].toIsoCodeList() }
+        .distinctUntilChanged()
+
+    /**
+     * Records [isoCode] as the most recently selected currency, moving it to the front if it was
+     * already in the list and dropping the oldest beyond [MAX_RECENT_CURRENCIES].
+     */
+    fun addRecentCurrency(isoCode: String) {
+        if (isoCode.isBlank()) return
+        appScope.launch {
+            context.dataStore.edit { prefs ->
+                val updated = (listOf(isoCode) + prefs[RECENT_CURRENCIES].toIsoCodeList())
+                    .distinct()
+                    .take(MAX_RECENT_CURRENCIES)
+                prefs[RECENT_CURRENCIES] = updated.joinToString(",")
+            }
+        }
+    }
+
+    private fun String?.toIsoCodeList(): List<String> =
+        this?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
 
     init {
         appScope.launch {

@@ -6,3 +6,8 @@ import androidx.compose.ui.graphics.Color
 // but we can define them here if we want to use specific shades of gray.
 val DarkGray = Color(0xFF333333)
 val LightGray = Color(0xFFCCCCCC)
+
+/** Outlines and separators: white at 30% opacity (dark theme). */
+val OutlineLight = Color.White.copy(alpha = 0.3f)
+/** Light-theme counterpart, so outlines stay visible on a white background. */
+val OutlineDark = Color.Black.copy(alpha = 0.3f)

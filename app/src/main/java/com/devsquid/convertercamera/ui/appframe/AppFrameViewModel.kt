@@ -1,14 +1,20 @@
 package com.devsquid.convertercamera.ui.appframe
 
 import androidx.lifecycle.ViewModel
-import com.devsquid.convertercamera.database.SessionRepository
+import com.devsquid.convertercamera.business.PriceConverter
+import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.camera.CameraViewModel.CurrencyConverterState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Date
 
 /**
  * ViewModel for the app frame that hosts the camera and calculator content. Owns the selected
@@ -16,11 +22,25 @@ import kotlinx.coroutines.launch
  *
  * @param sessionRepository Source of the selected currencies; also used to swap them.
  * @param viewModelScope Scope the currency observation runs in.
+ * @param fetchCurrencyDataTask Refreshes currency data from the remote API.
+ * @param currencyRepository Source of the last refresh time.
  */
 class AppFrameViewModel (
-    private val sessionRepository: SessionRepository,
-    viewModelScope: CoroutineScope
+    viewModelScope: CoroutineScope,
+    private val priceConverter: PriceConverter,
+    private val fetchCurrencyDataTask: FetchCurrencyDataTask,
+    currencyRepository: CurrencyRepository,
 ): ViewModel() {
+
+    /** When the currency data was last refreshed, or null if none has been stored yet. */
+    val lastUpdated: StateFlow<Date?> = currencyRepository.observeLastUpdated()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** True while a refresh from the remote API is running. */
+    val isRefreshing: StateFlow<Boolean> = fetchCurrencyDataTask.isRefreshing
+
+    /** Fetches the latest rates from the remote API. */
+    fun refreshCurrencyData() = fetchCurrencyDataTask.run()
 
     private val _currencyConverterState = MutableStateFlow(CurrencyConverterState())
 
@@ -32,10 +52,12 @@ class AppFrameViewModel (
     /** The content currently shown in the frame. Starts as [ContentState.CALCULATOR]. */
     val contentState = _contentState.asStateFlow()
 
-
+    /**
+     *
+     */
     init {
         viewModelScope.launch {
-            sessionRepository.currencyDataState.collect { state ->
+            priceConverter.sessionRepository.currencyDataState.collect { state ->
                 if (state?.fromCurrencyData != null && state.toCurrencyData != null) {
                     _currencyConverterState.update {
                         CurrencyConverterState(
@@ -69,7 +91,7 @@ class AppFrameViewModel (
      * Swaps the active convert from and convert to currencies
      */
     fun swapCurrencies() {
-        sessionRepository.swapCurrency()
+        priceConverter.swapCurrencies()
     }
 }
 

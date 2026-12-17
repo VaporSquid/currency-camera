@@ -28,6 +28,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color.White,
     surfaceVariant = DarkGray,
     onSurfaceVariant = Color.White,
+    outline = OutlineLight,
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -47,6 +48,7 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Color.Black,
     surfaceVariant = LightGray,
     onSurfaceVariant = Color.Black,
+    outline = OutlineDark,
 )
 
 @Composable

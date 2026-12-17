@@ -17,4 +17,8 @@ class PriceConverter(val sessionRepository: SessionRepository) {
     fun reverseConvertPrice(amount: BigDecimal): BigDecimal {
         return sessionRepository.reverseConvertCurrency(amount)
     }
+
+    fun swapCurrencies() {
+        sessionRepository.swapCurrency()
+    }
 }

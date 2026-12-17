@@ -13,8 +13,10 @@ import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
 import com.devsquid.convertercamera.ui.SelectorRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -60,6 +62,34 @@ class CurrencySelectorViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /**
+     * The most recently selected currencies (up to 10), most recent first. Empty while a search
+     * query is active, so search results are shown as a single list.
+     */
+    val recentsState = combine(
+        sessionRepository.recentCurrencies,
+        _currenciesState,
+        _filterQuery
+    ) { recentIsoCodes, currencies, query ->
+        if (query.isNotBlank()) {
+            emptyList()
+        } else {
+            val byIsoCode = currencies.associateBy { it.isoCode }
+            recentIsoCodes.mapNotNull { byIsoCode[it] }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** ISO code of the currency currently set for [mode], or null if [mode] is invalid. */
+    val selectedIsoCode: StateFlow<String?> = sessionRepository.sessionState
+        .map { it.isoCodeFor(mode) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, sessionRepository.sessionState.value.isoCodeFor(mode))
+
+    private fun SessionRepository.SessionState.isoCodeFor(mode: Int): String? = when (mode) {
+        MODE_SET_ORIGINAL_CURRENCY -> toCurrencyISO
+        MODE_SET_CONVERT_CURRENCY -> fromCurrencyISO
+        else -> null
+    }
+
     init {
         viewModelScope.launch {
             currencyRepository.observeCurrencies().collect {
@@ -76,11 +106,13 @@ class CurrencySelectorViewModel(
 
     /**
      * Saves the selected currency as the source or target currency, depending on [mode]. If it
-     * is already the other currency in the pair, the two are swapped.
+     * is already the other currency in the pair, the two are swapped. The currency is also added
+     * to the front of [recentsState].
      *
      * @param isoCode ISO 4217 code of the selected currency.
      */
     fun onSelect(isoCode: String) {
+        sessionRepository.addRecentCurrency(isoCode)
         when (mode) {
             MODE_SET_ORIGINAL_CURRENCY -> sessionRepository.setToCurrency(isoCode)
             MODE_SET_CONVERT_CURRENCY -> sessionRepository.setFromCurrency(isoCode)

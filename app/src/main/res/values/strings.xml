@@ -11,4 +11,15 @@
     <string name="label_original">Original</string>
     <string name="label_converted">Converted</string>
     <string name="open_camera">Open camera</string>
+    <string name="open_calculator">Open calculator</string>
+    <string name="turn_flash_on">Turn flash on</string>
+    <string name="turn_flash_off">Turn flash off</string>
+    <string name="recents">Recents</string>
+    <string name="all_currencies">All currencies</string>
+    <string name="show_keyboard">Show keyboard</string>
+    <string name="hide_keyboard">Hide keyboard</string>
+    <string name="last_updated">Updated %1$s</string>
+    <string name="never_updated">No rates yet</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="refresh_currency_data">Refresh currency data</string>
 </resources>

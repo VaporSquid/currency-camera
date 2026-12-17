@@ -20,6 +20,7 @@ import com.devsquid.convertercamera.business.MLKitTextScanner
 import com.devsquid.convertercamera.business.PriceConverter
 import com.devsquid.convertercamera.business.TextScanner
 import com.devsquid.convertercamera.business.TextScanner.ScannedTextData
+import com.devsquid.convertercamera.business.format
 import com.devsquid.convertercamera.business.isPossibleYenSignMisread
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,6 +61,31 @@ class CameraViewModel(
 
     /** The current camera or viewer state, including processing and error status. */
     val captureUiState: StateFlow<CaptureUiState> = _captureUiState
+
+    private val _hasFlashUnit = MutableStateFlow(false)
+
+    /** True once a camera with a flash unit is bound; the flash button is hidden otherwise. */
+    val hasFlashUnit: StateFlow<Boolean> = _hasFlashUnit.asStateFlow()
+
+    private val _torchEnabled = MutableStateFlow(false)
+
+    /** True while the flash is on (as a continuous torch). */
+    val torchEnabled: StateFlow<Boolean> = _torchEnabled.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            priceConverter.sessionRepository.currencyDataState
+                .map {
+                    Triple(
+                        it?.fromCurrencyData?.isoCode,
+                        it?.toCurrencyData?.isoCode,
+                        it?.conversionRate
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { reconvertOverlays() }
+        }
+    }
 
     /**
      * Releases the text scanners' native resources when the ViewModel is destroyed.
@@ -92,6 +121,20 @@ class CameraViewModel(
      */
     fun setZoom(zoomRatio: Float) {
         camera.setZoom(zoomRatio)
+    }
+
+    /** Turns the flash on if it's off, or off if it's on. */
+    fun toggleTorch() = setTorchEnabled(!_torchEnabled.value)
+
+    /**
+     * Turns the flash (torch) on or off. Ignored when turning on if the camera has no flash unit.
+     *
+     * @param enabled True to turn the flash on.
+     */
+    fun setTorchEnabled(enabled: Boolean) {
+        val on = enabled && camera.hasFlashUnit
+        _torchEnabled.value = on
+        camera.enableTorch(on)
     }
 
     /**
@@ -264,7 +307,10 @@ class CameraViewModel(
         _captureUiState.update { current ->
             if (current is CaptureUiState.Viewer)
                 current.copy(
-                    overlays = displayable.map { it.toOverlayText(fromIsoCode) },
+                    // Re-convert in case the currencies changed while the scan was running.
+                    overlays = displayable.map {
+                        it.toOverlayText(fromIsoCode).reconverted(fromIsoCode, priceConverter.toIsoCode())
+                    },
                     errorMsg = if (displayable.isEmpty()) "No price tags found" else "",
                     processing = false
                 )
@@ -290,6 +336,39 @@ class CameraViewModel(
         possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
         sign = sign,
     )
+
+    /**
+     * Rebuilds every overlay's converted text from its original value using the currently selected
+     * currencies and rate. Has no effect unless the UI is showing a [CaptureUiState.Viewer] with
+     * overlays.
+     */
+    private fun reconvertOverlays() {
+        val fromIsoCode = priceConverter.fromIsoCode()
+        val toIsoCode = priceConverter.toIsoCode()
+        if (toIsoCode.isEmpty()) return
+        _captureUiState.update { current ->
+            if (current is CaptureUiState.Viewer && current.overlays.isNotEmpty())
+                current.copy(overlays = current.overlays.map { it.reconverted(fromIsoCode, toIsoCode) })
+            else current
+        }
+    }
+
+    /**
+     * Returns this overlay with its text converted into [toIsoCode] at the current rate. If no
+     * positive conversion is available (e.g. rates not loaded yet), the overlay is left unchanged
+     * rather than showing "null".
+     *
+     * @param fromIsoCode The source currency, used to re-check for a possible ¥ misread.
+     * @param toIsoCode The target currency the text is formatted in.
+     */
+    private fun OverlayText.reconverted(fromIsoCode: String, toIsoCode: String): OverlayText {
+        val converted = priceConverter.convertPrice(originalValue)
+        if (converted <= BigDecimal.ZERO || toIsoCode.isEmpty()) return this
+        return copy(
+            replacementText = sign + converted.format(toIsoCode),
+            possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
+        )
+    }
 
     /**
      * Shows or hides a single overlay on the captured image. Has no effect unless the UI is
@@ -324,6 +403,9 @@ class CameraViewModel(
         previewView: PreviewView
     ) {
         camera.bindCamera(context, lifecycleOwner, previewView)
+        _hasFlashUnit.value = camera.hasFlashUnit
+        // Rebinding resets the torch; restore the user's choice.
+        if (_torchEnabled.value) camera.enableTorch(true)
     }
 
     /**
@@ -377,7 +459,7 @@ sealed interface CaptureUiState {
     val processing: Boolean
     val errorMsg: String
 
-    /** The live camera preview is shown; no image has been captured or it was discarded. */
+    /** The live camera preview is shown; no image has been captured, or it was discarded. */
     data class Camera(
         override val processing: Boolean = false,
         override val errorMsg: String = ""

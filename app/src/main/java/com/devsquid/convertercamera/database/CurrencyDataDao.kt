@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import java.util.Date
 
 @Dao
 interface CurrencyDataDao {
@@ -31,4 +32,8 @@ interface CurrencyDataDao {
             "WHERE name NOT NULL AND name != '' AND rate > 0 " +
             "ORDER BY isoCode ASC")
     fun currencyFlow(): Flow<List<CurrencyData>>
+
+    /** Emits the time of the most recent refresh, or null while the table is empty. */
+    @Query("SELECT MAX(timeStamp) FROM CurrencyData")
+    fun lastUpdatedFlow(): Flow<Date?>
 }

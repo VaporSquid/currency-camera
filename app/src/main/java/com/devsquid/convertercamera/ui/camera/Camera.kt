@@ -29,8 +29,21 @@ class Camera(private val executor: Executor) {
     private var imageCapture: ImageCapture? = null
     private var cameraControl: CameraControl? = null
 
+    /** True if the bound camera has a flash unit (so the torch can be used). */
+    var hasFlashUnit: Boolean = false
+        private set
+
     fun setZoom(zoomRatio: Float) {
         cameraControl?.setZoomRatio(zoomRatio)
+    }
+
+    /**
+     * Turns the flash on as a continuous torch (lights both the preview and the capture, and
+     * keeps zero shutter lag working, which a capture-time flash would disable).
+     * Does nothing if no camera is bound or it has no flash unit.
+     */
+    fun enableTorch(enabled: Boolean) {
+        if (hasFlashUnit) cameraControl?.enableTorch(enabled)
     }
 
     suspend fun bindCamera(
@@ -63,6 +76,7 @@ class Camera(private val executor: Executor) {
             imageCapture
         )
         this.cameraControl = camera.cameraControl
+        this.hasFlashUnit = camera.cameraInfo.hasFlashUnit()
     }
 
     suspend fun captureImage(): ImageProxy? {
