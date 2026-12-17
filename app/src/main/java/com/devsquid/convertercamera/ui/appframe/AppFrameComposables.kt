@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,18 +31,14 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.outlined.Dialpad
-import androidx.compose.material.icons.outlined.FlashOff
-import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -50,8 +47,9 @@ import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -60,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,10 +124,7 @@ fun AppFrame(
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     // Bumped by the toolbar's keyboard button; the calculator refocuses its last field.
     var showKeyboardRequest by remember { mutableIntStateOf(0) }
-    // Same instance CaptureRoute and CaptureButton use (same ViewModel store owner).
-    val cameraViewModel: CameraViewModel = koinViewModel()
-    val hasFlashUnit by cameraViewModel.hasFlashUnit.collectAsStateWithLifecycle()
-    val torchEnabled by cameraViewModel.torchEnabled.collectAsStateWithLifecycle()
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
@@ -156,7 +152,25 @@ fun AppFrame(
                         textColor =
                             if (contentState == ContentState.CAMERA) Color.White
                             else MaterialTheme.colorScheme.onBackground,
-                    )
+                        navigationIcon = {
+                            if (contentState == ContentState.CAMERA) {
+                                // Same as system back: dismisses a captured image first,
+                                // then returns to the calculator (see CaptureRoute).
+                                IconButton(onClick = { backDispatcher?.onBackPressed() }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.back)
+                                    )
+                                }
+                            }
+                        },
+                    ) {
+                        RefreshButton(
+                            lastUpdated = lastUpdated,
+                            isRefreshing = isRefreshing,
+                            onRefresh = ::refreshCurrencyData
+                        )
+                    }
                     if (contentState == ContentState.CALCULATOR) conversionBar()
                 }
 
@@ -164,25 +178,22 @@ fun AppFrame(
             },
             bottomBarAboveKeyboard = isCalculator,
             bottomBar = {
-                if (contentState == ContentState.CAMERA) conversionBar()
-                BottomToolbar(
-                    contentState,
-                    keyboardVisible = keyboardVisible,
-                    onToggleKeyboard = {
-                        if (keyboardVisible) keyboard?.hide() else showKeyboardRequest++
-                    },
-                    onOpenCamera = {
-                        keyboard?.hide()
-                        setContentState(ContentState.CAMERA)
-                    },
-                    onOpenCalculator = { setContentState(ContentState.CALCULATOR) },
-                    lastUpdated = lastUpdated,
-                    isRefreshing = isRefreshing,
-                    onRefresh = ::refreshCurrencyData,
-                    flashAvailable = hasFlashUnit,
-                    flashOn = torchEnabled,
-                    onToggleFlash = cameraViewModel::toggleTorch
-                )
+                if (contentState == ContentState.CAMERA) {
+                    // Camera: only the conversion bar; back returns to the calculator.
+                    conversionBar()
+                } else {
+                    BottomToolbar(
+                        contentState,
+                        keyboardVisible = keyboardVisible,
+                        onToggleKeyboard = {
+                            if (keyboardVisible) keyboard?.hide() else showKeyboardRequest++
+                        },
+                        onOpenCamera = {
+                            keyboard?.hide()
+                            setContentState(ContentState.CAMERA)
+                        }
+                    )
+                }
             }
         ) { contentPadding ->
             // Content Area
@@ -223,12 +234,22 @@ fun AppFrame(
     }
 }
 
+/**
+ * App title centered at the top, below the status bar, with an optional [navigationIcon] on the
+ * left and [actions] on the right. Both use [textColor] as their content color.
+ */
 @Composable
 fun AppBar(
     title: String,
     textColor: Color = MaterialTheme.colorScheme.onBackground,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -236,10 +257,26 @@ fun AppBar(
             color = textColor,
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .statusBarsPadding()
                 .padding(Dimens.paddingLarge)
                 .fillMaxWidth()
+                .align(Alignment.Center)
         )
+        CompositionLocalProvider(LocalContentColor provides textColor) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = Dimens.paddingMedium)
+            ) {
+                navigationIcon()
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = Dimens.paddingMedium),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions
+            )
+        }
     }
 }
 
@@ -262,6 +299,8 @@ fun CaptureRoute(
             }
             with(viewModel) {
                 val state by captureUiState.collectAsStateWithLifecycle()
+                val hasFlashUnit by hasFlashUnit.collectAsStateWithLifecycle()
+                val torchEnabled by torchEnabled.collectAsStateWithLifecycle()
                 val contentResolver = LocalContext.current.contentResolver
                 // System photo picker: no storage permission needed; returns null if cancelled.
                 val pickPhoto = rememberLauncherForActivityResult(
@@ -271,20 +310,6 @@ fun CaptureRoute(
                 }
 
                 Box(modifier) {
-                    // Vignette behind the top bar so its title and buttons stay readable over the feed.
-                    // It runs past the bar and fades out, so there's no hard edge.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(topBarHeight * TOP_SCRIM_HEIGHT_FACTOR)
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA),
-                                    0.5f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA / 2),
-                                    1f to Color.Transparent
-                                )
-                            )
-                    )
                     if (state is CaptureUiState.Camera) {
                         val cameraState = state as CaptureUiState.Camera
                         CameraViewer(
@@ -299,6 +324,9 @@ fun CaptureRoute(
                                 )
                             },
                             frozen = cameraState.processing,
+                            flashAvailable = hasFlashUnit,
+                            flashOn = torchEnabled,
+                            onToggleFlash = ::toggleTorch,
                         )
                     } else if (state is CaptureUiState.Viewer) {
                         val viewerState = state as CaptureUiState.Viewer
@@ -311,6 +339,20 @@ fun CaptureRoute(
                             setOverlayHidden = ::setOverlayHidden
                         )
                     }
+                    // Vignette behind the top bar so its title and buttons stay readable over the feed.
+                    // It runs past the bar and fades out, so there's no hard edge.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(topBarHeight * TOP_SCRIM_HEIGHT_FACTOR)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA),
+                                    0.5f to Color.Black.copy(alpha = TOP_SCRIM_ALPHA / 2),
+                                    1f to Color.Transparent
+                                )
+                            )
+                    )
                     with(state) {
                         if (processing) {
                             LoadingOverlay()
@@ -326,12 +368,17 @@ fun CaptureRoute(
                                 }
                         }
                     }
-                    // Back undoes the current capture (cancels processing, or dismisses the
-                    // captured image). On the live viewfinder it's not intercepted, so it goes
-                    // to the system rather than back to the calculator.
-                    BackHandler(enabled = state.processing || state is CaptureUiState.Viewer) {
-                        if (state.processing) cancelProcessing()
-                        clearCapturedImage()
+                    // Back first undoes the current capture (cancels processing, or dismisses
+                    // the captured image); on the live viewfinder it returns to the calculator.
+                    BackHandler {
+                        when {
+                            state.processing -> {
+                                cancelProcessing()
+                                clearCapturedImage()
+                            }
+                            state is CaptureUiState.Viewer -> clearCapturedImage()
+                            else -> onBack()
+                        }
                     }
                 }
             }
@@ -412,9 +459,8 @@ fun AppFrame(
 }
 
 /**
- * Bottom toolbar shown on every screen: the last-refresh time with a refresh button in the
- * center. On the calculator, a keyboard toggle on the left and camera on the right; on the
- * camera, a calculator (dialpad) button on the right.
+ * Bottom toolbar shown on every screen. On the calculator, a keyboard toggle on the left and
+ * camera on the right; empty on the camera (back returns to the calculator).
  */
 @Composable
 fun BottomToolbar(
@@ -422,15 +468,7 @@ fun BottomToolbar(
     keyboardVisible: Boolean,
     onToggleKeyboard: () -> Unit,
     onOpenCamera: () -> Unit,
-    onOpenCalculator: () -> Unit,
-    lastUpdated: Date?,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Camera only: show the flash toggle (the camera has a flash unit). */
-    flashAvailable: Boolean = false,
-    flashOn: Boolean = false,
-    onToggleFlash: () -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -452,30 +490,8 @@ fun BottomToolbar(
                 }
             }
 
-            ContentState.CAMERA -> {
-                if (flashAvailable) {
-                    IconButton(onClick = onToggleFlash) {
-                        Icon(
-                            imageVector = if (flashOn) Icons.Outlined.FlashOn
-                            else Icons.Outlined.FlashOff,
-                            contentDescription = stringResource(
-                                if (flashOn) R.string.turn_flash_off else R.string.turn_flash_on
-                            )
-                        )
-                    }
-                } else {
-                    // Same width as an icon button, balancing the right-hand button so the refresh
-                    // button stays centered.
-                    Spacer(Modifier.minimumInteractiveComponentSize())
-                }
-            }
+            ContentState.CAMERA -> Unit // Flash toggle lives beside the capture button.
         }
-        Spacer(Modifier.weight(1f))
-        RefreshButton(
-            lastUpdated = lastUpdated,
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh
-        )
         Spacer(Modifier.weight(1f))
         when (contentState) {
             ContentState.CALCULATOR ->
@@ -486,18 +502,15 @@ fun BottomToolbar(
                     )
                 }
 
-            ContentState.CAMERA ->
-                IconButton(onClick = onOpenCalculator) {
-                    Icon(
-                        imageVector = Icons.Outlined.Dialpad,
-                        contentDescription = stringResource(R.string.open_calculator)
-                    )
-                }
+            ContentState.CAMERA -> Unit
         }
     }
 }
 
-/** Refresh icon paired with the time the currency data was last refreshed. */
+/**
+ * Refresh icon button for the currency data; spins while refreshing. The last-refresh time is
+ * read out by screen readers as part of its description.
+ */
 @Composable
 private fun RefreshButton(
     lastUpdated: Date?,
@@ -513,7 +526,7 @@ private fun RefreshButton(
             remember(lastUpdated) { formatLastUpdated(context, lastUpdated.time) }
         )
     }
-    val description = stringResource(R.string.refresh_currency_data)
+    val description = "${stringResource(R.string.refresh_currency_data)}, $label"
 
     // Spin while refreshing; when done, finish the current turn instead of snapping back.
     val rotation = remember { Animatable(0f) }
@@ -536,27 +549,26 @@ private fun RefreshButton(
         }
     }
 
-    OutlinedPillButton(
+    IconButton(
         onClick = onRefresh,
         enabled = !isRefreshing,
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        colors = IconButtonDefaults.iconButtonColors(
+            // Stay fully visible while spinning instead of dimming.
+            disabledContentColor = LocalContentColor.current
+        ),
         modifier = Modifier.semantics { contentDescription = description }
     ) {
         Icon(
             imageVector = Icons.Default.Refresh,
             contentDescription = null,
-            modifier = Modifier
-                .size(ButtonDefaults.IconSize)
-                .graphicsLayer { rotationZ = rotation.value }
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value }
         )
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 /**
  * Transparent button with fully rounded (pill) ends and a thin border in the theme's outline
- * color. Shared by the currency buttons and the refresh button.
+ * color. Used by the currency buttons.
  */
 @Composable
 fun OutlinedPillButton(
@@ -641,7 +653,9 @@ fun CurrencyButton(modifier: Modifier, onClick: () -> Unit, isoCode: String, sym
 fun Preview() {
     AppFrame(
         topBar = {
-            AppBar(title = "Camverter", textColor = Color.White)
+            AppBar(title = "Camverter", textColor = Color.White) {
+                RefreshButton(lastUpdated = Date(), isRefreshing = false, onRefresh = {})
+            }
         },
         content = {
             Box(Modifier
@@ -660,13 +674,7 @@ fun Preview() {
                     contentState = ContentState.CAMERA,
                     keyboardVisible = false,
                     onToggleKeyboard = {},
-                    onOpenCamera = {},
-                    onOpenCalculator = {},
-                    lastUpdated = Date(),
-                    isRefreshing = false,
-                    flashAvailable = true,
-                    flashOn = false,
-                    onRefresh = {}
+                    onOpenCamera = {}
                 )
             }
 
@@ -695,11 +703,7 @@ fun PreviewDisplayImage() {
                 contentState = ContentState.CALCULATOR,
                 keyboardVisible = false,
                 onToggleKeyboard = {},
-                onOpenCamera = {},
-                onOpenCalculator = {},
-                lastUpdated = Date(),
-                isRefreshing = false,
-                onRefresh = {}
+                onOpenCamera = {}
             )
         }
     )

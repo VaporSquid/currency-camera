@@ -273,6 +273,10 @@ class CameraViewModel(
             Log.e(TAG, "Capture failed", e)
             _captureUiState.update { CaptureUiState.Camera(errorMsg = "Image capture failed")}
             null
+        } finally {
+            // The torch is only needed for the shot; turn it off once the frame is taken (or the
+            // capture failed or was cancelled).
+            setTorchEnabled(false)
         } ?: return@coroutineScope
 
         val displayJob = showForDisplay(image)

@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -38,15 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
@@ -56,8 +56,8 @@ import com.devsquid.convertercamera.ui.dialog.PermissionRequestDialog
 import com.devsquid.convertercamera.ui.dialog.SettingsDialog
 import com.devsquid.convertercamera.ui.theme.Dimens
 
-private val ADD_PHOTO_BUTTON_SIZE = 48.dp
-private val ADD_PHOTO_BORDER_WIDTH = 2.dp
+private val CONTROL_BUTTON_SIZE = 48.dp
+private val CONTROL_BUTTON_BORDER_WIDTH = 2.dp
 
 @Composable
 fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -94,25 +94,51 @@ fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-
 @Composable
-fun AddPhotoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun CameraControlButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    /** Inverts the colors (white with a black icon) to show the control is on. */
+    active: Boolean = false,
+) {
     IconButton(
         onClick = onClick,
         modifier = modifier
-            .size(ADD_PHOTO_BUTTON_SIZE)
-            .border(ADD_PHOTO_BORDER_WIDTH, Color.White, CircleShape)
-            .alpha(0.7f),
+            .size(CONTROL_BUTTON_SIZE)
+            .border(CONTROL_BUTTON_BORDER_WIDTH, Color.White, CircleShape)
+            .alpha(if (active) 1.0f else 0.7f),
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = Color.Black,
-            contentColor = Color.White
+            containerColor = if (active) Color.White else Color.Black,
+            contentColor = if (active) Color.Black else Color.White
         )
     ) {
-        Icon(
-            imageVector = Icons.Outlined.AddPhotoAlternate,
-            contentDescription = stringResource(R.string.add_photo)
-        )
+        Icon(imageVector = icon, contentDescription = contentDescription)
     }
+}
+
+@Composable
+fun AddPhotoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    CameraControlButton(
+        onClick = onClick,
+        icon = Icons.Outlined.AddPhotoAlternate,
+        contentDescription = stringResource(R.string.add_photo),
+        modifier = modifier
+    )
+}
+
+@Composable
+fun FlashButton(flashOn: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    CameraControlButton(
+        onClick = onClick,
+        icon = if (flashOn) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
+        contentDescription = stringResource(
+            if (flashOn) R.string.turn_flash_off else R.string.turn_flash_on
+        ),
+        modifier = modifier,
+        active = flashOn
+    )
 }
 
 @Composable
@@ -127,6 +153,10 @@ fun CameraViewer(
     frozen: Boolean = false,
     /** Called by the add-photo button to the left of the capture button. */
     onAddPhoto: () -> Unit = {},
+    /** Show the flash toggle to the right of the capture button (the camera has a flash). */
+    flashAvailable: Boolean = false,
+    flashOn: Boolean = false,
+    onToggleFlash: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -176,7 +206,9 @@ fun CameraViewer(
                     AddPhotoButton(onClick = onAddPhoto)
                 }
                 CaptureButton(onClick = onCapture)
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (flashAvailable) FlashButton(flashOn = flashOn, onClick = onToggleFlash)
+                }
             }
         }
     }
