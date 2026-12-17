@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,11 +72,17 @@ fun CaptureButton(onClick: () -> Unit) {
             .padding(Dimens.paddingHuge)
             .height(Dimens.iconButtonSize)
             .width(Dimens.iconButtonSize)
-            .background(
-                color = MaterialTheme.colorScheme.secondary,
-                shape = CircleShape
-            )
+
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .alpha(0.5f)
+                .background(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape
+                )
+        )
         Box(
             Modifier
                 .height(Dimens.innerFabSize)
@@ -112,8 +119,9 @@ fun CameraViewer(
     var frozenFrame by remember { mutableStateOf<Bitmap?>(null) }
 
 
-    LaunchedEffect(Unit) { bindCamera(context, lifecycleOwner, previewView) }
-
+    LaunchedEffect(Unit) {
+        bindCamera(context, lifecycleOwner, previewView)
+    }
     LaunchedEffect(frozen) {
         frozenFrame = if (frozen) previewView.bitmap else null
     }
@@ -121,7 +129,6 @@ fun CameraViewer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(viewfinderBorder)
             .pointerInput(Unit) {
                 detectTransformGestures { _, _, zoom, _ ->
                     zoomRatio = (zoomRatio * zoom).coerceIn(1f, 10f)
@@ -140,13 +147,11 @@ fun CameraViewer(
             )
         }
         Box (
-            Modifier
-                // Slight scrim so the title stays readable over the camera/image.
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = TOP_SCRIM_ALPHA), Color.Transparent)
-                    )
+            Modifier.background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = TOP_SCRIM_ALPHA), Color.Transparent)
                 )
+            )
         )
     }
 }

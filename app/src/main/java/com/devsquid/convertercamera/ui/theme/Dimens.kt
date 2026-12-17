@@ -14,8 +14,8 @@ object Dimens {
     val spacingMedium = 6.dp
     val spacingLarge = 8.dp
 
-    val iconButtonSize = 72.dp
-    val innerFabSize = 60.dp
+    val iconButtonSize = 84.dp
+    val innerFabSize = 72.dp
     val topBarHeight = 48.dp
     
     val cornerRadiusSmall = 4.dp

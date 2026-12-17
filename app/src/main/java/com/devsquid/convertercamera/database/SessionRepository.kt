@@ -101,6 +101,11 @@ class SessionRepository(
         return currencyDataState.value?.convertPrice(amount) ?: BigDecimal("-1.0")
     }
 
+    /** Converts an amount in the "to" currency back into the "from" currency. */
+    fun reverseConvertCurrency(amount: BigDecimal): BigDecimal {
+        return currencyDataState.value?.reverseConvertPrice(amount) ?: BigDecimal("-1.0")
+    }
+
     fun getToCurrencyData(): CurrencyRate? {
         return currencyDataState.value?.toCurrencyData
     }
@@ -127,6 +132,12 @@ class SessionRepository(
 
         fun convertPrice(amount: BigDecimal): BigDecimal {
             return if (conversionRate >= BigDecimal.ZERO) amount.multiply(conversionRate) else BigDecimal("-1.0")
+        }
+
+        fun reverseConvertPrice(amount: BigDecimal): BigDecimal {
+            return if (conversionRate > BigDecimal.ZERO)
+                amount.divide(conversionRate, 10, RoundingMode.HALF_UP)
+            else BigDecimal("-1.0")
         }
 
         fun formatToCurrency(amount: BigDecimal): String {

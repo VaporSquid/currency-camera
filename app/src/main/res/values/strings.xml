@@ -10,4 +10,5 @@
     <string name="no_price_tags_found">No price tags found</string>
     <string name="label_original">Original</string>
     <string name="label_converted">Converted</string>
+    <string name="open_camera">Open camera</string>
 </resources>

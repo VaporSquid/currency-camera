@@ -5,25 +5,33 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -42,11 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
 import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
+import com.devsquid.convertercamera.ui.calculator.CalculatorRoute
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.camera.CameraViewer
 import com.devsquid.convertercamera.ui.camera.CaptureButton
@@ -97,37 +107,63 @@ fun AppFrame(
         BackHandler(enabled = showBackButton) { handleOnBack() }
 
 
+        // Shared by both layouts: above the calculator, below the camera.
+        val conversionBar: @Composable () -> Unit = {
+            ConversionBar(
+                onNavigateToSelectorRoute = onNavigateToSelectorRoute,
+                fromCurrencyData = currencyConverterState.fromCurrency,
+                toCurrencyData = currencyConverterState.toCurrencyData,
+                onSwapCurrencies = ::swapCurrencies
+            )
+        }
+
         AppFrame(
             onBack = handleOnBack,
             showBackButton = showBackButton,
+            onOpenCamera = if (contentState == ContentState.CAMERA) null
+                else { { setContentState(ContentState.CAMERA) } },
             snackbarHostState = snackbarHostState,
             actionButton = {
                 if (contentState == ContentState.CAMERA) {
                     CaptureButton()
                 }
             },
-            bottomBar = {
-                ConversionBar(
-                    onNavigateToSelectorRoute = onNavigateToSelectorRoute,
-                    fromCurrencyData = currencyConverterState.fromCurrency,
-                    toCurrencyData = currencyConverterState.toCurrencyData,
-                    onSwapCurrencies = ::swapCurrencies
-                )
-            }
-        ) { topBarHeight ->
+            // In the Scaffold's bottom slot the capture button is laid out above the bar.
+            bottomBar = if (contentState == ContentState.CAMERA) conversionBar else null
+        ) { contentPadding ->
             // Content Area
             when (contentState) {
                 ContentState.CALCULATOR -> {
-
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = contentPadding.calculateTopPadding())
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            conversionBar()
+                        }
+                        CalculatorRoute(
+                            fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
+                            toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
+                            contentPadding = PaddingValues(
+                                bottom = contentPadding.calculateBottomPadding()
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 ContentState.CAMERA -> {
+                    val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
                     CaptureRoute(
-                        topBarHeight = topBarHeight,
+                        topBarHeight = contentPadding.calculateTopPadding(),
                         modifier = Modifier.fillMaxSize(),
                         snackbarHostState = snackbarHostState,
                         coroutineScope = scope,
-                        onBack = onBack,
-                        onClose = onClose
+                        onBack = returnToCalculator,
+                        onClose = returnToCalculator
                     )
                 }
             }
@@ -215,14 +251,22 @@ fun CaptureRoute(
 fun AppFrame(
     onBack: () -> Unit,
     showBackButton: Boolean = false,
-    bottomBar: @Composable () -> Unit = {},
+    /** When non-null, shows a camera button on the right of the top bar. */
+    onOpenCamera: (() -> Unit)? = null,
+    /** Shown in a BottomAppBar when non-null. */
+    bottomBar: (@Composable () -> Unit)? = null,
     actionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    /** Drawn behind the top bar; receives the top bar's height so it can inset its own UI. */
-    content: @Composable BoxScope.(topBarHeight: Dp) -> Unit
+    /**
+     * Drawn behind the top and bottom bars; receives the Scaffold's vertical content padding
+     * (top and bottom bar heights) so it can inset its own UI.
+     */
+    content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit
 ) {
     val layoutDirection = LocalLayoutDirection.current
     Scaffold(
+        // Shrink the whole frame above the keyboard so the calculator stays visible while typing.
+        modifier = Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
@@ -264,6 +308,21 @@ fun AppFrame(
                         )
                     }
                 }
+                if (onOpenCamera != null) {
+                    IconButton(
+                        onClick = onOpenCamera,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .statusBarsPadding()
+                            .padding(end = Dimens.paddingSmall)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PhotoCamera,
+                            contentDescription = stringResource(R.string.open_camera),
+                            tint = Color.White
+                        )
+                    }
+                }
             }
         },
         floatingActionButton = { actionButton() },
@@ -274,15 +333,22 @@ fun AppFrame(
                     start = contentPadding.calculateStartPadding(layoutDirection),
                     end = contentPadding.calculateEndPadding(layoutDirection),
                 )) {
-                content(contentPadding.calculateTopPadding())
+                content(
+                    PaddingValues(
+                        top = contentPadding.calculateTopPadding(),
+                        bottom = contentPadding.calculateBottomPadding()
+                    )
+                )
             }
         },
         bottomBar = {
-            BottomAppBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary,
-            ) {
-                bottomBar()
+            if (bottomBar != null) {
+                BottomAppBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    bottomBar()
+                }
             }
         },
     )
@@ -290,14 +356,15 @@ fun AppFrame(
 
 @Composable
 fun ConversionBar(
+    modifier: Modifier = Modifier,
     fromCurrencyData: CurrencyListItemData,
     toCurrencyData: CurrencyListItemData,
     onSwapCurrencies: () -> Unit,
     onNavigateToSelectorRoute: (Int) -> Unit
 ) {
-    Row(modifier = Modifier
+    Row(modifier = modifier
         .fillMaxWidth()
-        .padding(Dimens.spacingMedium)) {
+        .padding(Dimens.spacingLarge)) {
         CurrencyButton(
             modifier = Modifier.weight(1f),
             onClick = { onNavigateToSelectorRoute(MODE_SET_CONVERT_CURRENCY) },
@@ -306,7 +373,7 @@ fun ConversionBar(
         )
         IconButton(onClick = { onSwapCurrencies() }) {
             Icon(
-                imageVector = Icons.AutoMirrored.Default.ArrowForward,
+                imageVector = Icons.Default.SwapHoriz,
                 stringResource(R.string.tooltip_swap_currencies_icon)
             )
         }
@@ -322,13 +389,15 @@ fun ConversionBar(
 @Composable
 fun CurrencyButton(modifier: Modifier, onClick: () -> Unit, isoCode: String, symbol: String) {
     Button(
-        modifier = modifier.background(
-            MaterialTheme.colorScheme.primary,
-            RoundedCornerShape(Dimens.cornerRadiusLarge)
-        ),
+        modifier = modifier,
         onClick = onClick,
+        shape = RoundedCornerShape(Dimens.cornerRadiusLarge),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ),
     ) {
         Text(
+            color = MaterialTheme.colorScheme.primary,
             text = "$isoCode ($symbol)",
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(Dimens.paddingMedium)

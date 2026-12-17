@@ -27,9 +27,9 @@ class AppFrameViewModel (
     /** The selected source and target currencies; updated whenever the session changes. */
     val currencyConverterState = _currencyConverterState.asStateFlow()
 
-    private val _contentState = MutableStateFlow(ContentState.CAMERA)
+    private val _contentState = MutableStateFlow(ContentState.CALCULATOR)
 
-    /** The content currently shown in the frame. Starts as [ContentState.CAMERA]. */
+    /** The content currently shown in the frame. Starts as [ContentState.CALCULATOR]. */
     val contentState = _contentState.asStateFlow()
 
 
