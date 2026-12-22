@@ -7,9 +7,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devsquid.convertercamera.database.SessionRepository
 import com.devsquid.convertercamera.ui.theme.ConverterCameraTheme
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+
+    private val sessionRepository: SessionRepository by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,7 +31,20 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         setContent {
-            ConverterCameraTheme { AppNavHost() }
+            val darkModeChoice by sessionRepository.darkMode.collectAsStateWithLifecycle(null)
+            val darkTheme = darkModeChoice ?: isSystemInDarkTheme()
+
+            // Match the system bar icons to the app's theme rather than the system's, since the
+            // user can override it.
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
+                )
+                onDispose {}
+            }
+
+            ConverterCameraTheme(darkTheme = darkTheme) { AppNavHost() }
         }
     }
 

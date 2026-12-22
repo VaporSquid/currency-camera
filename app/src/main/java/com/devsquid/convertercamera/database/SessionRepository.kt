@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import com.devsquid.convertercamera.DARK_MODE
 import com.devsquid.convertercamera.FROM_CURRENCY_ISO
 import com.devsquid.convertercamera.MAX_RECENT_CURRENCIES
 import com.devsquid.convertercamera.RECENT_CURRENCIES
@@ -71,6 +72,18 @@ class SessionRepository(
                     .take(MAX_RECENT_CURRENCIES)
                 prefs[RECENT_CURRENCIES] = updated.joinToString(",")
             }
+        }
+    }
+
+    /** The user's theme choice: true for dark, false for light, null to follow the system. */
+    val darkMode: Flow<Boolean?> = context.dataStore.data
+        .map { it[DARK_MODE] }
+        .distinctUntilChanged()
+
+    /** Saves the user's theme choice (see [darkMode]). */
+    fun setDarkMode(dark: Boolean) {
+        appScope.launch {
+            context.dataStore.edit { it[DARK_MODE] = dark }
         }
     }
 

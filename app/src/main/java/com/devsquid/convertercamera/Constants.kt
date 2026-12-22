@@ -1,6 +1,10 @@
 package com.devsquid.convertercamera
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+
+/** True for dark mode, false for light; unset to follow the system theme. */
+val DARK_MODE = booleanPreferencesKey("dark_mode")
 
 
 val FROM_CURRENCY_ISO = stringPreferencesKey("from_currency_iso")

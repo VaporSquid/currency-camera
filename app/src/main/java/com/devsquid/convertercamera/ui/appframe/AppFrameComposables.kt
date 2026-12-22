@@ -4,33 +4,22 @@ import android.Manifest
 import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -38,49 +27,56 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.KeyboardHide
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -90,17 +86,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
@@ -112,7 +109,6 @@ import com.devsquid.convertercamera.ui.camera.CameraViewer
 import com.devsquid.convertercamera.ui.camera.CaptureUiState
 import com.devsquid.convertercamera.ui.camera.DisplayImage
 import com.devsquid.convertercamera.ui.camera.LoadingOverlay
-import com.devsquid.convertercamera.ui.camera.gestureFadeSpec
 import com.devsquid.convertercamera.ui.camera.RationaleDialog
 import com.devsquid.convertercamera.ui.camera.SettingsDialog
 import com.devsquid.convertercamera.ui.dialog.PermissionStatus
@@ -129,13 +125,11 @@ private const val REFRESH_SPIN_MILLIS = 800
 private const val TOP_SCRIM_ALPHA = 0.5f
 /** The vignette is this many times taller than the top bar. */
 private const val TOP_SCRIM_HEIGHT_FACTOR = 2
-/** Releasing the pulled conversion bar past this fraction of the way up opens the calculator. */
-private const val PULL_COMPLETE_FRACTION = 0.3f
-/** An upward fling faster than this (px/s) opens the calculator regardless of distance. */
-private const val PULL_FLING_VELOCITY = 1000f
-private const val PULL_SETTLE_MILLIS = 200
-private const val CALCULATOR_FADE_IN_MILLIS = 250
-private const val CAMERA_REVEAL_MILLIS = 300
+private const val NAV_SELECTED_ALPHA = 0.16f
+private const val NAV_UNSELECTED_ALPHA = 0.6f
+private const val CAMERA_CONTROLS_BACKGROUND_ALPHA = 0.8f
+/** Width of a Material icon button; the top bar reserves this much on each side. */
+private val ICON_SLOT_WIDTH = 48.dp
 
 @Composable
 fun AppFrame(
@@ -147,65 +141,38 @@ fun AppFrame(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    // Bumped by the toolbar's keyboard button; the calculator refocuses its last field.
-    var showKeyboardRequest by remember { mutableIntStateOf(0) }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-
-    // Pull-up gesture on the camera's conversion bar that switches to the calculator.
-    // pullOffset: how far the bar has been dragged up (px), 0..pullDistance, where pullDistance
-    // is from its resting place above the camera to its place under the app bar.
-    var pullOffset by remember { mutableFloatStateOf(0f) }
-    var barRestTop by remember { mutableFloatStateOf(0f) }
-    var appBarBottom by remember { mutableFloatStateOf(0f) }
-    val pullDistance = (barRestTop - appBarBottom).coerceAtLeast(0f)
-    var pulling by remember { mutableStateOf(false) }
-    // Set when the pull completes so the calculator fades in.
-    var fadeInCalculator by remember { mutableStateOf(false) }
-
-    // Pull-down gesture on the calculator's conversion bar that switches to the camera.
-    // pushOffset: how far the bar has been dragged down (px), 0..pushDistance, where pushDistance
-    // is from its place under the app bar to where it rests above the camera (bottom of the
-    // screen, above the navigation bar).
-    var pushOffset by remember { mutableFloatStateOf(0f) }
-    var calculatorBarTop by remember { mutableFloatStateOf(0f) }
-    var calculatorBarHeight by remember { mutableFloatStateOf(0f) }
-    var rootHeight by remember { mutableFloatStateOf(0f) }
-    val navigationBarBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
-    val pushDistance =
-        (rootHeight - navigationBarBottom - calculatorBarHeight - calculatorBarTop).coerceAtLeast(0f)
-    var pushing by remember { mutableStateOf(false) }
-    // The calculator content and toolbar fade out as soon as the pull-down starts, like the
-    // camera controls do for the pull-up, and back in if it's cancelled.
-    val calculatorContentVisible = !pushing && pushOffset == 0f
-    val calculatorContentAlpha by animateFloatAsState(
-        targetValue = if (calculatorContentVisible) 1f else 0f,
-        animationSpec = gestureFadeSpec(calculatorContentVisible),
-        label = "calculatorContentAlpha"
-    )
-    // Set when the pull-down completes so the viewfinder grows in from the top.
-    var revealCamera by remember { mutableStateOf(false) }
+    // True while the camera shows a captured or picked image rather than the live viewfinder.
+    var viewingImage by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
         val contentState by contentState.collectAsStateWithLifecycle()
         val lastUpdated by lastUpdated.collectAsStateWithLifecycle()
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
+        val darkModeChoice by darkMode.collectAsStateWithLifecycle()
+        val isDarkTheme = darkModeChoice ?: isSystemInDarkTheme()
         val isCalculator = contentState == ContentState.CALCULATOR
 
-        // A completed pull keeps the bar at the top until the calculator is showing, so it
-        // doesn't flash back to the bottom for a frame.
-        LaunchedEffect(contentState) {
-            if (isCalculator) {
-                pullOffset = 0f
-                pulling = false
-            } else {
-                pushOffset = 0f
-                pushing = false
+        val activity = LocalActivity.current
+        DisposableEffect(isCalculator, isDarkTheme, activity) {
+            val window = activity?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+            if (!isCalculator) controller?.isAppearanceLightStatusBars = false
+            onDispose {
+                controller?.isAppearanceLightStatusBars = !isDarkTheme
             }
         }
-
-        // Shared by both layouts: above the calculator, below the camera.
+        val navigateTo: (ContentState) -> Unit = { destination ->
+            if (destination != contentState) {
+                keyboard?.hide()
+                setContentState(destination)
+            }
+        }
+        val navigationBar: @Composable () -> Unit = {
+            AppNavigationBar(selected = contentState, onSelect = navigateTo)
+        }
         val conversionBar: @Composable () -> Unit = {
             ConversionBar(
                 onNavigateToSelectorRoute = onNavigateToSelectorRoute,
@@ -214,270 +181,188 @@ fun AppFrame(
                 onSwapCurrencies = ::swapCurrencies
             )
         }
-
         AppFrame(
             snackbarHostState = snackbarHostState,
             topBar = {
-                Column {
-                    AppBar (
-                        title = stringResource(R.string.app_name),
-                        // Where the pulled-up conversion bar stops (see pullDistance).
-                        modifier = Modifier.onGloballyPositioned {
-                            appBarBottom = it.boundsInRoot().bottom
-                        },
-                        textColor =
-                            if (contentState == ContentState.CAMERA) Color.White
-                            else MaterialTheme.colorScheme.onBackground,
-                        navigationIcon = {
-                            if (contentState == ContentState.CAMERA) {
-                                // Same as system back: dismisses a captured image first,
-                                // then returns to the calculator (see CaptureRoute).
-                                IconButton(onClick = { backDispatcher?.onBackPressed() }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.back)
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        RefreshButton(
-                            lastUpdated = lastUpdated,
-                            isRefreshing = isRefreshing,
-                            onRefresh = ::refreshCurrencyData
-                        )
-                    }
-                    if (contentState == ContentState.CALCULATOR) {
-                        Box(
-                            Modifier
-                                .onGloballyPositioned {
-                                    if (pushOffset == 0f) {
-                                        calculatorBarTop = it.positionInRoot().y
-                                        calculatorBarHeight = it.size.height.toFloat()
-                                        rootHeight =
-                                            it.findRootCoordinates().size.height.toFloat()
-                                    }
-                                }
-                                .offset { IntOffset(0, pushOffset.roundToInt()) }
-                                .draggable(
-                                    orientation = Orientation.Vertical,
-                                    state = rememberDraggableState { delta ->
-                                        pushOffset = (pushOffset + delta).coerceIn(0f, pushDistance)
-                                    },
-                                    onDragStarted = {
-                                        pushing = true
-                                        keyboard?.hide()
-                                    },
-                                    onDragStopped = { velocity ->
-                                        // Downward velocity is positive.
-                                        val complete = pushDistance > 0f && (
-                                            pushOffset > pushDistance * PULL_COMPLETE_FRACTION ||
-                                                velocity > PULL_FLING_VELOCITY)
-                                        animate(
-                                            initialValue = pushOffset,
-                                            targetValue = if (complete) pushDistance else 0f,
-                                            initialVelocity = velocity,
-                                            animationSpec = tween(PULL_SETTLE_MILLIS)
-                                        ) { value, _ -> pushOffset = value }
-                                        if (complete) {
-                                            revealCamera = true
-                                            setContentState(ContentState.CAMERA)
-                                        } else {
-                                            pushing = false
-                                        }
-                                    }
+                AppBar(
+                    title = { conversionBar() },
+                    textColor =
+                        if (contentState == ContentState.CAMERA) Color.White
+                        else MaterialTheme.colorScheme.onBackground,
+                    navigationIcon = {
+                        if (!isCalculator && viewingImage) {
+                            IconButton(onClick = { backDispatcher?.onBackPressed() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back)
                                 )
-                        ) {
-                            conversionBar()
-                        }
-                    }
-                }
-
-
-            },
-            bottomBarAboveKeyboard = isCalculator,
-            bottomBar = {
-                if (contentState == ContentState.CAMERA) {
-                    Box(
-                        Modifier
-                            .onGloballyPositioned {
-                                if (pullOffset == 0f) barRestTop = it.positionInRoot().y
                             }
-                            .offset { IntOffset(0, -pullOffset.roundToInt()) }
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                state = rememberDraggableState { delta ->
-                                    pullOffset = (pullOffset - delta).coerceIn(0f, pullDistance)
-                                },
-                                onDragStarted = { pulling = true },
-                                onDragStopped = { velocity ->
-                                    // Upward velocity is negative.
-                                    val complete = pullDistance > 0f && (
-                                        pullOffset > pullDistance * PULL_COMPLETE_FRACTION ||
-                                            velocity < -PULL_FLING_VELOCITY)
-                                    animate(
-                                        initialValue = pullOffset,
-                                        targetValue = if (complete) pullDistance else 0f,
-                                        initialVelocity = -velocity,
-                                        animationSpec = tween(PULL_SETTLE_MILLIS)
-                                    ) { value, _ -> pullOffset = value }
-                                    if (complete) {
-                                        fadeInCalculator = true
-                                        setContentState(ContentState.CALCULATOR)
-                                    } else {
-                                        pulling = false
-                                    }
-                                }
-                            )
-                    ) {
-                        conversionBar()
-                    }
-                } else {
-                    BottomToolbar(
-                        contentState,
-                        // Fades out when the conversion bar is pulled down.
-                        modifier = Modifier.graphicsLayer { alpha = calculatorContentAlpha },
-                        keyboardVisible = keyboardVisible,
-                        onToggleKeyboard = {
-                            if (keyboardVisible) keyboard?.hide() else showKeyboardRequest++
-                        },
-                        onOpenCamera = {
-                            keyboard?.hide()
-                            setContentState(ContentState.CAMERA)
                         }
-                    )
+                    },
+                ) {
+                    SettingsButton(onClick = { showSettings = true })
                 }
+            },
+            bottomBar = {
+                navigationBar()
             }
         ) { contentPadding ->
-            // Content Area
             when (contentState) {
                 ContentState.CALCULATOR -> {
-                    // Fades in after the pull-up gesture; otherwise shown immediately.
-                    val calculatorAlpha = remember { Animatable(if (fadeInCalculator) 0f else 1f) }
-                    LaunchedEffect(Unit) {
-                        if (fadeInCalculator) {
-                            calculatorAlpha.animateTo(1f, tween(CALCULATOR_FADE_IN_MILLIS))
-                            fadeInCalculator = false
-                        }
-                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            // Also fades out when the conversion bar is pulled down.
-                            .graphicsLayer {
-                                alpha = calculatorAlpha.value * calculatorContentAlpha
-                            }
-                            .background(Color(0x000000))
+                            .background(MaterialTheme.colorScheme.background)
                             .padding(top = contentPadding.calculateTopPadding())
                     ) {
                         CalculatorRoute(
                             fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
                             toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
-                            // Includes the bottom bar, which already sits above the keyboard.
+                            fromName = currencyConverterState.fromCurrency.name,
+                            fromIsoCode = currencyConverterState.fromCurrency.isoCode,
+                            toIsoCode = currencyConverterState.toCurrencyData.isoCode,
+                            toName = currencyConverterState.toCurrencyData.name,
                             contentPadding = PaddingValues(
                                 bottom = contentPadding.calculateBottomPadding()
                             ),
-                            showKeyboardRequest = showKeyboardRequest,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
                 ContentState.CAMERA -> {
                     val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
-                    // After the pull-down, the viewfinder grows from the top down to the bar
-                    // (the reverse of the pull-up shrink); otherwise it's shown immediately.
-                    val cameraHidden = remember { Animatable(if (revealCamera) 1f else 0f) }
-                    LaunchedEffect(Unit) {
-                        if (revealCamera) {
-                            cameraHidden.animateTo(
-                                0f,
-                                tween(CAMERA_REVEAL_MILLIS, easing = FastOutSlowInEasing)
-                            )
-                            revealCamera = false
-                        }
-                    }
                     CaptureRoute(
                         topBarHeight = contentPadding.calculateTopPadding(),
-                        // Shrinks the viewfinder from the bottom as the bar is pulled up,
-                        // until it's gone when the bar reaches the top.
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val pullProgress =
-                                    if (pullDistance > 0f) (pullOffset / pullDistance).coerceIn(0f, 1f)
-                                    else 0f
-                                val progress = maxOf(pullProgress, cameraHidden.value)
-                                if (progress > 0f) {
-                                    val radius = CornerRadius(Dimens.cornerRadiusLarge.toPx())
-                                    clip = true
-                                    shape = GenericShape { size, _ ->
-                                        addRoundRect(
-                                            RoundRect(
-                                                left = 0f,
-                                                top = 0f,
-                                                right = size.width,
-                                                bottom = size.height * (1f - progress),
-                                                bottomLeftCornerRadius = radius,
-                                                bottomRightCornerRadius = radius
-                                            )
-                                        )
-                                    }
-                                }
-                            },
-                        // Hidden while pulling, and until the reveal after a pull-down ends.
-                        controlsVisible = !pulling && pullOffset == 0f && !revealCamera,
+                        modifier = Modifier.fillMaxSize(),
                         snackbarHostState = snackbarHostState,
                         coroutineScope = scope,
                         onBack = returnToCalculator,
-                        onClose = returnToCalculator
+                        onClose = returnToCalculator,
+                        onViewingImageChange = { viewingImage = it }
                     )
                 }
             }
-            // End Content Area
+        }
+        if (showSettings) {
+            SettingsSheet(
+                dark = isDarkTheme,
+                onDarkChange = ::setDarkMode,
+                lastUpdated = lastUpdated,
+                isRefreshing = isRefreshing,
+                onRefresh = ::refreshCurrencyData,
+                onDismiss = { showSettings = false }
+            )
         }
     }
 }
 
+/** Top bar button (Tune icon) that opens the [SettingsSheet]. */
+@Composable
+fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            imageVector = Icons.Filled.Tune,
+            contentDescription = stringResource(R.string.settings)
+        )
+    }
+}
+
 /**
- * App title centered at the top, below the status bar, with an optional [navigationIcon] on the
- * left and [actions] on the right. Both use [textColor] as their content color.
+ * Modal bottom sheet with the dark mode switch and the currency data refresh.
+ *
+ * @param dark Whether dark mode is currently shown.
+ * @param onDarkChange Called with true to switch to dark mode, false for light mode.
+ * @param onDismiss Called when the sheet is swiped away or the scrim is tapped.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    dark: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+    lastUpdated: Date?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        SettingsContent(
+            dark = dark,
+            onDarkChange = onDarkChange,
+            lastUpdated = lastUpdated,
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh
+        )
+    }
+}
+
+@Composable
+private fun SettingsContent(
+    dark: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+    lastUpdated: Date?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = Dimens.paddingLarge)
+    ) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.dark_mode)) },
+            leadingContent = {
+                Icon(
+                    imageVector = if (dark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                    contentDescription = null
+                )
+            },
+            trailingContent = { Switch(checked = dark, onCheckedChange = null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.toggleable(
+                value = dark,
+                role = Role.Switch,
+                onValueChange = onDarkChange
+            )
+        )
+        RefreshRow(lastUpdated = lastUpdated, isRefreshing = isRefreshing, onRefresh = onRefresh)
+    }
+}
+
+/**
+ * Top bar below the status bar: an optional [navigationIcon] on the left, [title] filling the
+ * middle (the conversion bar in the app) and [actions] on the right. The icons use [textColor]
+ * as their content color. Both sides reserve at least one icon button's width, so the title
+ * stays centered when there's no navigation icon.
  */
 @Composable
 fun AppBar(
-    title: String,
+    title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onBackground,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
+            .padding(horizontal = Dimens.paddingMedium, vertical = Dimens.paddingLarge),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(Dimens.paddingLarge)
-                .fillMaxWidth()
-                .align(Alignment.Center)
-        )
         CompositionLocalProvider(LocalContentColor provides textColor) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = Dimens.paddingMedium)
-            ) {
+            Box(Modifier.widthIn(min = ICON_SLOT_WIDTH), contentAlignment = Alignment.Center) {
                 navigationIcon()
             }
+        }
+        // Outside the provider: the title draws its own background, so keeps its own colors.
+        Box(Modifier.weight(1f)) { title() }
+        CompositionLocalProvider(LocalContentColor provides textColor) {
             Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = Dimens.paddingMedium),
+                modifier = Modifier.widthIn(min = ICON_SLOT_WIDTH),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions
             )
@@ -495,7 +380,9 @@ fun CaptureRoute(
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
     onBack: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Called with true while an image is shown instead of the viewfinder, false otherwise. */
+    onViewingImageChange: (Boolean) -> Unit = {},
 ) {
     val [status, requestPermission] = rememberPermissionState(Manifest.permission.CAMERA)
     when (status) {
@@ -506,6 +393,9 @@ fun CaptureRoute(
             }
             with(viewModel) {
                 val state by captureUiState.collectAsStateWithLifecycle()
+                val viewingImage = state is CaptureUiState.Viewer
+                LaunchedEffect(viewingImage) { onViewingImageChange(viewingImage) }
+                DisposableEffect(Unit) { onDispose { onViewingImageChange(false) } }
                 val hasFlashUnit by hasFlashUnit.collectAsStateWithLifecycle()
                 val torchEnabled by torchEnabled.collectAsStateWithLifecycle()
                 val contentResolver = LocalContext.current.contentResolver
@@ -543,8 +433,8 @@ fun CaptureRoute(
                             capturedImage = viewerState.image,
                             overlays = viewerState.overlays,
                             snackbarHostState = snackbarHostState,
-                            topBarHeight = topBarHeight,
-                            setOverlayHidden = ::setOverlayHidden
+                            setOverlayHidden = ::setOverlayHidden,
+                            processing = viewerState.processing
                         )
                     }
                     // Vignette behind the top bar so its title and buttons stay readable over the feed.
@@ -566,27 +456,28 @@ fun CaptureRoute(
                             LoadingOverlay()
                         }
                         LaunchedEffect(errorMsg) {
-                            if (errorMsg.isNotEmpty())
+                            if (errorMsg.isNotEmpty()) {
+                                // The snackbar is shown in the app frame's scope, so it carries
+                                // on regardless; clear the error now so returning to the camera
+                                // later doesn't show it again.
+                                val message = errorMsg
+                                errorShown(message)
                                 coroutineScope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(
-                                        message = errorMsg,
+                                        message = message,
                                         duration = SnackbarDuration.Short
                                     )
                                 }
+                            }
                         }
                     }
                     // Back first undoes the current capture (cancels processing, or dismisses
-                    // the captured image); on the live viewfinder it returns to the calculator.
-                    BackHandler {
-                        when {
-                            state.processing -> {
-                                cancelProcessing()
-                                clearCapturedImage()
-                            }
-                            state is CaptureUiState.Viewer -> clearCapturedImage()
-                            else -> onBack()
-                        }
+                    // the captured image). On the live viewfinder, back is left to the system
+                    // (leaves the app), the same as on the calculator.
+                    BackHandler(enabled = state.processing || state is CaptureUiState.Viewer) {
+                        if (state.processing) cancelProcessing()
+                        clearCapturedImage()
                     }
                 }
             }
@@ -605,16 +496,10 @@ fun CaptureRoute(
 @Composable
 fun AppFrame(
     topBar: @Composable () -> Unit = {},
-    /** Content of the bottom bar, stacked vertically on a surface. */
     bottomBar: @Composable ColumnScope.() -> Unit = {},
-    /** Lift the bottom bar above the on-screen keyboard. */
     bottomBarAboveKeyboard: Boolean = false,
     actionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    /**
-     * Drawn behind the top bar and above the bottom bar, with rounded bottom corners. Receives
-     * the top bar's height as top padding so it can inset its own UI; bottom padding is 0.
-     */
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -653,74 +538,108 @@ fun AppFrame(
             }
         },
         bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // IME insets include the navigation bar, so after imePadding the
-                    // navigation bar padding below resolves to zero (no double counting).
-                    .then(if (bottomBarAboveKeyboard) Modifier.imePadding() else Modifier)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
-                content = bottomBar
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                bottomBar()
+            }
         },
     )
 }
 
 /**
- * Bottom toolbar shown on every screen. On the calculator, a keyboard toggle on the left and
- * camera on the right; empty on the camera (back returns to the calculator).
+ * Bottom navigation between the calculator and the camera, drawn straight on the screen's
+ * background. The selected destination sits in a pill-shaped highlight. Pads itself above the
+ * system navigation bar.
  */
 @Composable
-fun BottomToolbar(
-    contentState: ContentState,
-    keyboardVisible: Boolean,
-    onToggleKeyboard: () -> Unit,
-    onOpenCamera: () -> Unit,
+fun AppNavigationBar(
+    selected: ContentState,
+    onSelect: (ContentState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(Dimens.toolbarHeight)
-            .padding(bottom = Dimens.paddingLarge),
+            .navigationBarsPadding()
+            .selectableGroup()
+            .padding(horizontal = Dimens.paddingLarge, vertical = Dimens.paddingMedium),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        when (contentState) {
-            ContentState.CALCULATOR -> {
-                IconButton(onClick = onToggleKeyboard) {
-                    Icon(
-                        imageVector = if (keyboardVisible) Icons.Outlined.KeyboardHide
-                        else Icons.Outlined.Keyboard,
-                        contentDescription = stringResource(
-                            if (keyboardVisible) R.string.hide_keyboard else R.string.show_keyboard
-                        )
-                    )
-                }
-            }
-
-            ContentState.CAMERA -> Unit // Flash toggle lives beside the capture button.
-        }
-        Spacer(Modifier.weight(1f))
-        when (contentState) {
-            ContentState.CALCULATOR ->
-                IconButton(onClick = onOpenCamera) {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoCamera,
-                        contentDescription = stringResource(R.string.open_camera)
-                    )
-                }
-
-            ContentState.CAMERA -> Unit
-        }
+        NavigationPill(
+            icon = Icons.Outlined.PhotoCamera,
+            label = stringResource(R.string.nav_camera),
+            selected = selected == ContentState.CAMERA,
+            onClick = { onSelect(ContentState.CAMERA) },
+            modifier = Modifier.weight(1f)
+        )
+        NavigationPill(
+            icon = Icons.Outlined.Dialpad,
+            label = stringResource(R.string.nav_calculator),
+            selected = selected == ContentState.CALCULATOR,
+            onClick = { onSelect(ContentState.CALCULATOR) },
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 /**
- * Refresh icon button for the currency data; spins while refreshing. The last-refresh time is
- * read out by screen readers as part of its description.
+ * One [AppNavigationBar] destination: icon above a small label. When selected, the icon sits in
+ * a pill highlight. The whole item is tappable; the press ripple shows on the icon's pill.
  */
 @Composable
-private fun RefreshButton(
+private fun NavigationPill(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val highlight by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onBackground.copy(alpha = NAV_SELECTED_ALPHA)
+        else Color.Transparent,
+        label = "navHighlight"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onBackground
+        else MaterialTheme.colorScheme.onBackground.copy(alpha = NAV_UNSELECTED_ALPHA),
+        label = "navContent"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier.selectable(
+            selected = selected,
+            interactionSource = interactionSource,
+            indication = null,
+            role = Role.Tab,
+            onClick = onClick
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.paddingSmall)
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(highlight)
+                .indication(interactionSource, ripple())
+                .padding(horizontal = Dimens.paddingExtraLarge, vertical = Dimens.paddingSmall),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = contentColor)
+        }
+        Text(
+            text = label,
+            color = contentColor,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+        )
+    }
+}
+
+/**
+ * Settings row that refreshes the currency data, with the last-refresh time below. The icon
+ * spins while refreshing.
+ */
+@Composable
+private fun RefreshRow(
     lastUpdated: Date?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -734,8 +653,6 @@ private fun RefreshButton(
             remember(lastUpdated) { formatLastUpdated(context, lastUpdated.time) }
         )
     }
-    val description = "${stringResource(R.string.refresh_currency_data)}, $label"
-
     // Spin while refreshing; when done, finish the current turn instead of snapping back.
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(isRefreshing) {
@@ -757,21 +674,23 @@ private fun RefreshButton(
         }
     }
 
-    IconButton(
-        onClick = onRefresh,
-        enabled = !isRefreshing,
-        colors = IconButtonDefaults.iconButtonColors(
-            // Stay fully visible while spinning instead of dimming.
-            disabledContentColor = LocalContentColor.current
-        ),
-        modifier = Modifier.semantics { contentDescription = description }
-    ) {
-        Icon(
-            imageVector = Icons.Default.Refresh,
-            contentDescription = null,
-            modifier = Modifier.graphicsLayer { rotationZ = rotation.value }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.refresh_currency_data)) },
+        supportingContent = { Text(label) },
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation.value }
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(
+            enabled = !isRefreshing,
+            role = Role.Button,
+            onClick = onRefresh
         )
-    }
+    )
 }
 
 /**
@@ -808,6 +727,10 @@ private fun formatLastUpdated(context: Context, millis: Long): String {
     return DateUtils.formatDateTime(context, millis, flags)
 }
 
+/**
+ * The from/to currency buttons with a swap button between them, on a translucent pill so it
+ * stays readable over the camera feed.
+ */
 @Composable
 fun ConversionBar(
     modifier: Modifier = Modifier,
@@ -816,9 +739,16 @@ fun ConversionBar(
     onSwapCurrencies: () -> Unit,
     onNavigateToSelectorRoute: (Int) -> Unit
 ) {
-    Row(modifier = modifier
-        .fillMaxWidth()
-        .padding(Dimens.paddingHuge)) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surface.copy(alpha = CAMERA_CONTROLS_BACKGROUND_ALPHA),
+                CircleShape
+            )
+            .padding(horizontal = Dimens.paddingMedium, vertical = Dimens.paddingSmall),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         CurrencyButton(
             modifier = Modifier.weight(1f),
             onClick = { onNavigateToSelectorRoute(MODE_SET_CONVERT_CURRENCY) },
@@ -850,7 +780,8 @@ fun CurrencyButton(modifier: Modifier, onClick: () -> Unit, isoCode: String, sym
             color = MaterialTheme.colorScheme.primary,
             text = "$isoCode ($symbol)",
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(Dimens.paddingMedium)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -861,32 +792,38 @@ fun CurrencyButton(modifier: Modifier, onClick: () -> Unit, isoCode: String, sym
 fun Preview() {
     AppFrame(
         topBar = {
-            AppBar(title = "Camverter", textColor = Color.White) {
-                RefreshButton(lastUpdated = Date(), isRefreshing = false, onRefresh = {})
+            AppBar(
+                title = {
+                    ConversionBar(
+                        fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
+                        toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
+                        onSwapCurrencies = {},
+                        onNavigateToSelectorRoute = {}
+                    )
+                },
+                textColor = Color.White,
+            ) {
+                SettingsButton(onClick = {})
             }
         },
         content = {
-            Box(Modifier
-                .background(Color.Gray)
-                .fillMaxSize())
+            Box(Modifier.background(Color.Gray).fillMaxSize())
         },
         bottomBar = {
-            Column {
-                ConversionBar(
-                    fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
-                    toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
-                    onSwapCurrencies = {},
-                    onNavigateToSelectorRoute = {}
-                )
-                BottomToolbar(
-                    contentState = ContentState.CAMERA,
-                    keyboardVisible = false,
-                    onToggleKeyboard = {},
-                    onOpenCamera = {}
-                )
-            }
-
+            AppNavigationBar(selected = ContentState.CAMERA, onSelect = {})
         }
+    )
+}
+
+@Preview
+@Composable
+fun PreviewSettings() {
+    SettingsContent(
+        dark = false,
+        onDarkChange = {},
+        lastUpdated = Date(),
+        isRefreshing = false,
+        onRefresh = {}
     )
 }
 
@@ -895,24 +832,20 @@ fun Preview() {
 fun PreviewDisplayImage() {
     AppFrame(
         topBar = {
-            Column {
-                AppBar(title = "Camverter")
-                ConversionBar(
-                    fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
-                    toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
-                    onSwapCurrencies = {},
-                    onNavigateToSelectorRoute = {}
-                )
-            }
+            AppBar(
+                title = {
+                    ConversionBar(
+                        fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
+                        toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
+                        onSwapCurrencies = {},
+                        onNavigateToSelectorRoute = {}
+                    )
+                }
+            )
         },
         content = {},
         bottomBar = {
-            BottomToolbar(
-                contentState = ContentState.CALCULATOR,
-                keyboardVisible = false,
-                onToggleKeyboard = {},
-                onOpenCamera = {}
-            )
+            AppNavigationBar(selected = ContentState.CALCULATOR, onSelect = {})
         }
     )
 }

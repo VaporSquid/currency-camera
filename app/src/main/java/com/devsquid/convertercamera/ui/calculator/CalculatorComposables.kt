@@ -11,16 +11,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.res.stringResource
+import com.devsquid.convertercamera.R
+import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.Totals
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,11 +52,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.CalculatorRow
@@ -78,23 +87,36 @@ private val StripLeadingZeros = InputTransformation {
 fun CalculatorRoute(
     fromSymbol: String,
     toSymbol: String,
+    /** Full name of the source currency, e.g. "Japanese Yen", shown above its column. */
+    fromName: String,
+    /** Full name of the target currency, shown above its column. */
+    toName: String,
+    /** ISO code of the source currency, e.g. "JPY", shown in its column's total label. */
+    fromIsoCode: String,
+    /** ISO code of the target currency, shown in its column's total label. */
+    toIsoCode: String,
     contentPadding: PaddingValues,
-    /** Increment to refocus the last-edited field and show the keyboard. */
-    showKeyboardRequest: Int,
     modifier: Modifier = Modifier,
     viewModel: CalculatorViewModel = koinViewModel(),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val totals by viewModel.totals.collectAsStateWithLifecycle()
     CalculatorContent(
         rows = rows,
+        totals = totals,
         fromSymbol = fromSymbol,
         toSymbol = toSymbol,
+        fromName = fromName,
+        toName = toName,
+        fromIsoCode = fromIsoCode,
+        toIsoCode = toIsoCode,
         contentPadding = contentPadding,
         onFromAmountChanged = viewModel::onFromAmountChanged,
         onToAmountChanged = viewModel::onToAmountChanged,
         onNewRow = viewModel::insertRowAfter,
         onDeleteRow = viewModel::deleteRow,
-        showKeyboardRequest = showKeyboardRequest,
+        onClearAll = viewModel::clearAll,
+        onClearRow = viewModel::clearRow,
         modifier = modifier,
     )
 }
@@ -105,37 +127,58 @@ private data class FocusTarget(val rowId: Long, val side: Side)
 @Composable
 fun CalculatorContent(
     rows: List<CalculatorRow>,
+    totals: Totals,
     fromSymbol: String,
     toSymbol: String,
+    fromName: String,
+    toName: String,
+    fromIsoCode: String,
+    toIsoCode: String,
     contentPadding: PaddingValues,
     onFromAmountChanged: (Long, String) -> Unit,
     onToAmountChanged: (Long, String) -> Unit,
-    /** Inserts a row below the given row id; returns the new row's id, or null if refused. */
     onNewRow: (Long, Side) -> Long?,
-    /** Deletes the given row and returns the id of the row to focus, or null if not deleted. */
     onDeleteRow: (Long) -> Long?,
+    onClearAll: () -> Long,
+    /** Clear: empties both amounts of the given row. */
+    onClearRow: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    /** Increment to refocus the last-edited field and show the keyboard. */
-    showKeyboardRequest: Int = 0,
 ) {
     val listState = rememberLazyListState()
-    val keyboard = LocalSoftwareKeyboardController.current
 
-    // The field that last had focus, so showing the keyboard again returns to it.
+    // The field that last had focus; the numpad types into it.
     var lastFocused by remember { mutableStateOf<FocusTarget?>(null) }
+    var lastFocusedState by remember { mutableStateOf<TextFieldState?>(null) }
+    var anyFieldFocused by remember { mutableStateOf(false) }
 
-    // Start with the first "from" field focused so the keyboard opens on entering the screen.
+    // Start with the first "from" field focused so typing goes there on entering the screen.
     var pendingFocus by remember {
         mutableStateOf(rows.firstOrNull()?.let { FocusTarget(it.id, Side.FROM) })
     }
 
-    // Requests made from the app frame's toolbar. Ignore the value we started with, since the
-    // screen already focuses the first field on entry.
-    val initialKeyboardRequest = remember { showKeyboardRequest }
-    LaunchedEffect(showKeyboardRequest) {
-        if (showKeyboardRequest == initialKeyboardRequest) return@LaunchedEffect
-        pendingFocus = lastFocused?.takeIf { target -> rows.any { it.id == target.rowId } }
-            ?: rows.firstOrNull()?.let { FocusTarget(it.id, Side.FROM) }
+    val onNumpadKey: (NumpadKey) -> Unit = { key ->
+        // Ignore a field whose row has since been deleted.
+        val target = lastFocused?.takeIf { t -> rows.any { it.id == t.rowId } }
+        val field = lastFocusedState?.takeIf { target != null }
+        when (key) {
+            NumpadKey.Clear -> pendingFocus = FocusTarget(onClearAll(), Side.FROM)
+            NumpadKey.ClearRow -> if (target != null) onClearRow(target.rowId)
+            NumpadKey.Enter -> if (target != null) {
+                onNewRow(target.rowId, target.side)?.let {
+                    pendingFocus = FocusTarget(it, target.side)
+                }
+            }
+            NumpadKey.Backspace -> if (target != null && field != null) {
+                if (field.text.isEmpty()) {
+                    onDeleteRow(target.rowId)?.let { pendingFocus = FocusTarget(it, target.side) }
+                } else {
+                    field.edit { backspace() }
+                }
+            }
+            is NumpadKey.Insert -> field?.edit { insertAtCursor(key.text) }
+        }
+        // Typing after focus moved elsewhere brings the cursor back to the edited field.
+        if (!anyFieldFocused && pendingFocus == null && target != null) pendingFocus = target
     }
 
     // Make sure the target row is on screen so it can be composed and focused.
@@ -149,15 +192,18 @@ fun CalculatorContent(
 
     val separatorColor = MaterialTheme.colorScheme.outline
 
-    Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(vertical = Dimens.paddingMedium),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+    ) {
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(Dimens.paddingMedium)
                 .fillMaxWidth()
-                // Continuous separator between the two columns (rows are symmetric, so it's centred).
+                .padding(Dimens.paddingMedium)
+                // Continuous separator between the two columns, through the header and the rows
+                // (both are symmetric, so it's centred).
                 .drawBehind {
                     val x = size.width / 2
                     drawLine(
@@ -168,71 +214,208 @@ fun CalculatorContent(
                     )
                 }
         ) {
-            items(rows, key = { it.id }) { row ->
-                val fromFocus = remember { FocusRequester() }
-                val toFocus = remember { FocusRequester() }
-
-                LaunchedEffect(pendingFocus) {
-                    val target = pendingFocus
-                    if (target?.rowId == row.id) {
-                        when (target.side) {
-                            Side.FROM -> fromFocus.requestFocus()
-                            Side.TO -> toFocus.requestFocus()
-                        }
-                        keyboard?.show()
-                        pendingFocus = null
-                    }
-                }
-
-                val deleteRow = { side: Side ->
-                    onDeleteRow(row.id)?.let { pendingFocus = FocusTarget(it, side) }
-                }
-
-                // The row holding the cursor is "selected" and drawn bold.
-                val isSelected = lastFocused?.rowId == row.id
-
-                Row(
+            // Column headers stay in place while the rows scroll.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.paddingExtraLarge),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.paddingExtraLarge)
+            ) {
+                ColumnHeader(fromName, Modifier.weight(1f))
+                ColumnHeader(toName, Modifier.weight(1f))
+            }
+            // The numpad below replaces the system keyboard: swallow the fields' requests for it.
+            InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+                AmountRows(
+                    rows = rows,
+                    listState = listState,
+                    fromSymbol = fromSymbol,
+                    toSymbol = toSymbol,
+                    selectedRowId = lastFocused?.rowId,
+                    pendingFocus = pendingFocus,
+                    onFocusConsumed = { pendingFocus = null },
+                    onFieldFocused = { target, state ->
+                        lastFocused = target
+                        lastFocusedState = state
+                    },
+                    onFromAmountChanged = onFromAmountChanged,
+                    onToAmountChanged = onToAmountChanged,
+                    onNewRow = { id, side ->
+                        onNewRow(id, side)?.let { pendingFocus = FocusTarget(it, side) }
+                    },
+                    onDeleteRow = { id, side ->
+                        onDeleteRow(id)?.let { pendingFocus = FocusTarget(it, side) }
+                    },
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = Dimens.paddingExtraLarge),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.paddingExtraLarge)
-                ) {
-                    AmountField(
-                        value = row.fromText,
-                        symbol = fromSymbol,
-                        bold = isSelected,
-                        onValueChange = { onFromAmountChanged(row.id, it) },
-                        onEnter = {
-                            onNewRow(row.id, Side.FROM)?.let { pendingFocus = FocusTarget(it, Side.FROM) }
-                        },
-                        onBackspaceWhenEmpty = { deleteRow(Side.FROM) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(fromFocus)
-                            .onFocusChanged {
-                                if (it.isFocused) lastFocused = FocusTarget(row.id, Side.FROM)
-                            }
-                    )
-                    AmountField(
-                        value = row.toText,
-                        symbol = toSymbol,
-                        bold = isSelected,
-                        onValueChange = { onToAmountChanged(row.id, it) },
-                        onEnter = {
-                            onNewRow(row.id, Side.TO)?.let { pendingFocus = FocusTarget(it, Side.TO) }
-                        },
-                        onBackspaceWhenEmpty = { deleteRow(Side.TO) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(toFocus)
-                            .onFocusChanged {
-                                if (it.isFocused) lastFocused = FocusTarget(row.id, Side.TO)
-                            }
-                    )
+                        .onFocusChanged { anyFieldFocused = it.hasFocus }
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.paddingExtraLarge)
+                    .padding(top = Dimens.paddingMedium),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.paddingExtraLarge)
+            ) {
+                ColumnTotal(fromIsoCode, fromSymbol, totals.from, Modifier.weight(1f))
+                ColumnTotal(toIsoCode, toSymbol, totals.to, Modifier.weight(1f))
+            }
+        }
+        Numpad(onKey = onNumpadKey)
+    }
+}
+
+/** The scrolling list of from/to amount rows. */
+@Composable
+private fun AmountRows(
+    rows: List<CalculatorRow>,
+    listState: LazyListState,
+    fromSymbol: String,
+    toSymbol: String,
+    /** The row holding the cursor, drawn bold. */
+    selectedRowId: Long?,
+    /** Field to focus once its row is composed; [onFocusConsumed] is called after focusing it. */
+    pendingFocus: FocusTarget?,
+    onFocusConsumed: () -> Unit,
+    onFieldFocused: (FocusTarget, TextFieldState) -> Unit,
+    onFromAmountChanged: (Long, String) -> Unit,
+    onToAmountChanged: (Long, String) -> Unit,
+    onNewRow: (Long, Side) -> Unit,
+    onDeleteRow: (Long, Side) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(vertical = Dimens.paddingSmall),
+        modifier = modifier
+    ) {
+        items(rows, key = { it.id }) { row ->
+            val fromFocus = remember { FocusRequester() }
+            val toFocus = remember { FocusRequester() }
+
+            LaunchedEffect(pendingFocus) {
+                val target = pendingFocus
+                if (target?.rowId == row.id) {
+                    when (target.side) {
+                        Side.FROM -> fromFocus.requestFocus()
+                        Side.TO -> toFocus.requestFocus()
+                    }
+                    onFocusConsumed()
                 }
+            }
+
+            val isSelected = selectedRowId == row.id
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.paddingExtraLarge),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.paddingExtraLarge)
+            ) {
+                AmountField(
+                    value = row.fromText,
+                    symbol = fromSymbol,
+                    bold = isSelected,
+                    onValueChange = { onFromAmountChanged(row.id, it) },
+                    onEnter = { onNewRow(row.id, Side.FROM) },
+                    onBackspaceWhenEmpty = { onDeleteRow(row.id, Side.FROM) },
+                    onFocused = { onFieldFocused(FocusTarget(row.id, Side.FROM), it) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(fromFocus)
+                )
+                AmountField(
+                    value = row.toText,
+                    symbol = toSymbol,
+                    bold = isSelected,
+                    onValueChange = { onToAmountChanged(row.id, it) },
+                    onEnter = { onNewRow(row.id, Side.TO) },
+                    onBackspaceWhenEmpty = { onDeleteRow(row.id, Side.TO) },
+                    onFocused = { onFieldFocused(FocusTarget(row.id, Side.TO), it) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(toFocus)
+                )
             }
         }
     }
+}
+
+/**
+ * Types [text] over the selection, as the field's own input would: at most one decimal
+ * separator (a leading one gets a "0" in front), and no leading zeros.
+ */
+private fun TextFieldBuffer.insertAtCursor(text: String) {
+    val start = selection.min
+    val end = selection.max
+    var insert = text
+    if (text.any { !it.isDigit() }) {
+        val rest = asCharSequence().removeRange(start, end)
+        if (rest.any { it == '.' || it == ',' }) return
+        if (start == 0) insert = "0$text"
+    }
+    replace(start, end, insert)
+    selection = TextRange(start + insert.length)
+    with(StripLeadingZeros) { transformInput() }
+}
+
+/** Deletes the selection, or the character before the cursor. */
+private fun TextFieldBuffer.backspace() {
+    when {
+        !selection.collapsed -> delete(selection.min, selection.max)
+        selection.start > 0 -> delete(selection.start - 1, selection.start)
+        else -> return
+    }
+    with(StripLeadingZeros) { transformInput() }
+}
+
+/** A column's total: a small grey "Total (ISO)" label above the bold amount. */
+@Composable
+private fun ColumnTotal(
+    isoCode: String,
+    symbol: String,
+    total: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = stringResource(R.string.calculator_total, isoCode),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                text = symbol,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.alpha(SYMBOL_ALPHA)
+            )
+            Spacer(Modifier.width(Dimens.paddingMedium))
+            Text(
+                modifier = Modifier.alpha(0.7f),
+                text = total,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+}
+
+/** A currency's full name, in small grey text, above its column of amounts. */
+@Composable
+private fun ColumnHeader(name: String, modifier: Modifier = Modifier) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
 }
 
 /**
@@ -248,6 +431,8 @@ private fun AmountField(
     onValueChange: (String) -> Unit,
     onEnter: () -> Unit,
     onBackspaceWhenEmpty: () -> Unit,
+    /** Called with the field's state when it gains focus. */
+    onFocused: (TextFieldState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // One style for symbol, text and placeholder so the size never changes.
@@ -277,7 +462,9 @@ private fun AmountField(
     BasicTextField(
         state = state,
         inputTransformation = StripLeadingZeros,
-        modifier = modifier.onPreviewKeyEvent { event ->
+        modifier = modifier
+            .onFocusChanged { if (it.isFocused) onFocused(state) }
+            .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when {
                 event.key == Key.Backspace && state.text.isEmpty() -> {
@@ -312,7 +499,7 @@ private fun AmountField(
                     style = textStyle,
                     modifier = Modifier.alpha(SYMBOL_ALPHA)
                 )
-                Spacer(Modifier.width(Dimens.paddingMedium))
+                Spacer(Modifier.width(Dimens.paddingSmall))
                 Box(Modifier.weight(1f)) {
                     if (state.text.isEmpty()) {
                         Text("0", style = amountStyle, modifier = Modifier.alpha(SYMBOL_ALPHA))
@@ -328,16 +515,23 @@ private fun AmountField(
 @Composable
 private fun CalculatorContentPreview() {
     CalculatorContent(
+        totals = Totals(from = "1500", to = "10.05"),
+        fromIsoCode = "JPY",
+        toIsoCode = "USD",
         rows = listOf(
             CalculatorRow(id = 0, fromText = "1500", toText = "10.05"),
             CalculatorRow(id = 1),
         ),
         fromSymbol = "¥",
         toSymbol = "$",
+        fromName = "Japanese Yen",
+        toName = "US Dollar",
         contentPadding = PaddingValues(),
         onFromAmountChanged = { _, _ -> },
         onToAmountChanged = { _, _ -> },
         onNewRow = { id, _ -> id + 1 },
         onDeleteRow = { null },
+        onClearAll = { 0 },
+        onClearRow = {},
     )
 }

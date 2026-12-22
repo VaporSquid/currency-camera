@@ -7,11 +7,20 @@
     <string name="undo">Undo</string>
     <string name="price_tag_hidden">Price tag hidden</string>
     <string name="back">Back</string>
-    <string name="no_price_tags_found">No price tags found</string>
+    <string name="dark_mode">Theme</string>
+    <string name="no_price_tags_detected">No price tags detected</string>
     <string name="label_original">Original</string>
     <string name="label_converted">Converted</string>
     <string name="open_camera">Open camera</string>
     <string name="open_calculator">Open calculator</string>
+    <string name="nav_calculator">Manual</string>
+    <string name="nav_camera">Camera</string>
+    <string name="numpad_all_clear">AC</string>
+    <string name="calculator_total">Total (%1$s)</string>
+    <string name="numpad_clear">C</string>
+    <string name="numpad_clear_row">Clear row</string>
+    <string name="numpad_backspace">Backspace</string>
+    <string name="numpad_new_row">New row</string>
     <string name="turn_flash_on">Turn flash on</string>
     <string name="turn_flash_off">Turn flash off</string>
     <string name="recents">Recents</string>
@@ -23,4 +32,5 @@
     <string name="never_updated">No rates yet</string>
     <string name="refreshing">Refreshing…</string>
     <string name="refresh_currency_data">Refresh currency data</string>
+    <string name="settings">Settings</string>
 </resources>

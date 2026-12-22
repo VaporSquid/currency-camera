@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.devsquid.convertercamera.business.PriceConverter
 import com.devsquid.convertercamera.business.TextParser
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -29,6 +33,38 @@ class CalculatorViewModel(
 
     /** The calculator rows. Starts with a single empty row; more are added via [insertRowAfter]. */
     val rows = _rows.asStateFlow()
+
+    /**
+     * Sum of each column's amounts, formatted to its currency's decimal places. Blank and
+     * half-typed (malformed) amounts are skipped. Also updates when the currencies change, so
+     * the number of decimal places follows them.
+     */
+    val totals: StateFlow<Totals> = combine(
+        _rows,
+        priceConverter.sessionRepository.currencyDataState
+    ) { rows, _ -> totalsOf(rows) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, totalsOf(_rows.value))
+
+    private fun totalsOf(rows: List<CalculatorRow>): Totals {
+        val fromIso = priceConverter.fromIsoCode()
+        val toIso = priceConverter.toIsoCode()
+        return Totals(
+            from = sum(rows.map { it.fromText }, fromIso),
+            to = sum(rows.map { it.toText }, toIso),
+        )
+    }
+
+    private fun sum(amounts: List<String>, iso: String): String {
+        val total = amounts
+            .filter { it.isNotBlank() }
+            .map { textParser.parsePriceText(it, iso) }
+            .filter { it.status != TextParser.Status.MALFORMED }
+            .mapNotNull { it.value }
+            .fold(BigDecimal.ZERO, BigDecimal::add)
+        return total
+            .setScale(TextParser.currencyExponent(iso), RoundingMode.HALF_UP)
+            .toPlainString()
+    }
 
     private var nextId = 1L
 
@@ -72,6 +108,22 @@ class CalculatorViewModel(
         val focusId = if (index > 0) rows[index - 1].id else rows[1].id
         _rows.update { current -> current.filterNot { it.id == id } }
         return focusId
+    }
+
+    /** Clear: empties both amounts of the row with [id], leaving the other rows alone. */
+    fun clearRow(id: Long) = updateRow(id) {
+        it.copy(fromText = "", toText = "", lastEdited = null)
+    }
+
+    /**
+     * All clear: replaces every row with a single empty one.
+     *
+     * @return the id of the new row.
+     */
+    fun clearAll(): Long {
+        val row = CalculatorRow(id = nextId++)
+        _rows.value = listOf(row)
+        return row.id
     }
 
     init {
@@ -148,6 +200,9 @@ class CalculatorViewModel(
     }
 
     enum class Side { FROM, TO }
+
+    /** Column totals, as display strings. */
+    data class Totals(val from: String = "", val to: String = "")
 
     /** A single calculator row: an amount in the "from" currency and its "to" counterpart. */
     data class CalculatorRow(

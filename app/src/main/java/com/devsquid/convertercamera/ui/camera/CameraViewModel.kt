@@ -115,6 +115,20 @@ class CameraViewModel(
     }
 
     /**
+     * Clears [CaptureUiState.errorMsg] if it is still [message], once the UI has shown it, so it
+     * isn't shown again when the camera screen is recreated. A newer error is left alone.
+     */
+    fun errorShown(message: String) {
+        _captureUiState.update { state ->
+            if (state.errorMsg != message) state
+            else when (state) {
+                is CaptureUiState.Camera -> state.copy(errorMsg = "")
+                is CaptureUiState.Viewer -> state.copy(errorMsg = "")
+            }
+        }
+    }
+
+    /**
      * Discards the captured image and its overlays and returns the UI to the live camera preview
      * ([CaptureUiState.Camera]) with no error or processing indicator.
      */
@@ -398,8 +412,8 @@ class CameraViewModel(
      * "null".
      *
      * Only applies while the UI is showing a [CaptureUiState.Viewer]; otherwise the state is left
-     * unchanged. Sets a "No price tags found" error when nothing displayable remains, and clears
-     * the processing flag.
+     * unchanged. Clears the processing flag. When nothing displayable remains, the overlays are
+     * left empty and the viewer says so in place of its toggle (no error snackbar).
      *
      * Each overlay gets the background and text colors of the photo under its price (see
      * [sampleLabelColors]), sampled off the main thread, so its label blends into the tag.
@@ -423,7 +437,7 @@ class CameraViewModel(
                         it.toOverlayText(fromIsoCode, colors[it.id].takeIf { current.image === image })
                             .reconverted(fromIsoCode, priceConverter.toIsoCode())
                     },
-                    errorMsg = if (displayable.isEmpty()) "No price tags found" else "",
+                    errorMsg = "",
                     processing = false
                 )
             else current

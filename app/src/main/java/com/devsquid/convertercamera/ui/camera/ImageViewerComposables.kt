@@ -6,6 +6,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -25,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -44,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,10 +66,19 @@ fun DisplayImage(
     capturedImage: Bitmap,
     overlays: List<OverlayText>,
     snackbarHostState: SnackbarHostState,
-    topBarHeight: Dp,
-    setOverlayHidden: (String, Boolean) -> Unit
+    setOverlayHidden: (String, Boolean) -> Unit,
+    /** True while prices are still being recognized; [overlays] is empty until then. */
+    processing: Boolean = false,
 ) {
     var showOverlay by remember { mutableStateOf(true) }
+    // True while a finger is on the image; the original/converted toggle fades out meanwhile so
+    // it doesn't cover what the user is panning, zooming or tapping.
+    var interacting by remember { mutableStateOf(false) }
+    val toggleAlpha by animateFloatAsState(
+        targetValue = if (interacting) 0f else 1f,
+        animationSpec = gestureFadeSpec(!interacting),
+        label = "overlayToggleAlpha"
+    )
     val priceTagHiddenMessage = stringResource(R.string.price_tag_hidden)
     val undoLabel = stringResource(R.string.undo)
 
@@ -91,7 +104,7 @@ fun DisplayImage(
 
     LaunchedEffect(capturedImage) {
         // A pending undo refers to the previous image, so drop it. Other snackbars
-        // (e.g. "No price tags found", shown as the image is cleared) are left alone.
+        // (e.g. errors shown as the image is cleared) are left alone.
         snackbarHostState.currentSnackbarData
             ?.takeIf { it.visuals.message == priceTagHiddenMessage }
             ?.dismiss()
@@ -105,17 +118,30 @@ fun DisplayImage(
             showOverlay = showOverlay,
             modifier = Modifier.fillMaxSize().clip(viewfinderBorder),
             onPriceTapped = { },
-            onPriceLongTapped = onPriceTagLongPressed
+            onPriceLongTapped = onPriceTagLongPressed,
+            onInteractingChange = { interacting = it }
         )
 
-        OverlayToggleSwitch(
-            showConverted = showOverlay,
-            enabled = true,
-            onToggle = { showOverlay = it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = topBarHeight + Dimens.paddingSmall)
-        )
+        val bottomControlModifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = Dimens.paddingLarge)
+            .graphicsLayer { alpha = toggleAlpha }
+        if (processing) {
+            // Nothing to show until recognition finishes.
+        } else if (overlays.isEmpty()) {
+            // Nothing to toggle between; say so in the toggle's place.
+            ViewerMessage(
+                text = stringResource(R.string.no_price_tags_detected),
+                modifier = bottomControlModifier
+            )
+        } else {
+            OverlayToggleSwitch(
+                showConverted = showOverlay,
+                enabled = true,
+                onToggle = { showOverlay = it },
+                modifier = bottomControlModifier
+            )
+        }
     }
 }
 
@@ -141,7 +167,9 @@ fun ZoomableImageViewer(
     overlays: List<OverlayText> = emptyList(),
     maxScale: Float = 5f,
     onPriceTapped: (OverlayText) -> Unit = {},
-    onPriceLongTapped: (OverlayText) -> Unit = {}
+    onPriceLongTapped: (OverlayText) -> Unit = {},
+    /** Called with true when a finger first touches the viewer, false once all are lifted. */
+    onInteractingChange: (Boolean) -> Unit = {},
 ) {
     // scale is relative to the fitted image: 1f = whole image visible (fit), cropScaleFactor =
     // image fills the container (crop). Defaults to fill; can be zoomed out down to fit.
@@ -149,7 +177,29 @@ fun ZoomableImageViewer(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var initialScaleApplied by remember { mutableStateOf(false) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
+    val currentOnInteractingChange by rememberUpdatedState(onInteractingChange)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            // Watches touches on the initial pass without consuming them, so pan/zoom, double
+            // tap and the price labels' own taps all still work and are all counted.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    currentOnInteractingChange(true)
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        // Also on cancellation, so the toggle never stays hidden.
+                        currentOnInteractingChange(false)
+                    }
+                }
+            }
+    ) {
         val containerWidthPx = constraints.maxWidth.toFloat()
         val containerHeightPx = constraints.maxHeight.toFloat()
         val containerAspect = containerWidthPx / containerHeightPx

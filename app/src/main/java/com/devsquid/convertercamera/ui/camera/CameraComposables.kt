@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -80,6 +81,10 @@ internal fun gestureFadeSpec(visible: Boolean): AnimationSpec<Float> =
 private const val CONTROLS_HIDDEN_SCALE = 0.9f
 private val CONTROL_BUTTON_BORDER_WIDTH = 2.dp
 
+/**
+ * The shutter button. Always white with a black icon, whatever the app theme, since it sits on the
+ * camera preview rather than the app's background.
+ */
 @Composable
 fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
@@ -94,7 +99,7 @@ fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .alpha(0.5f)
                 .background(
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White,
                     shape = CircleShape
                 )
         )
@@ -103,14 +108,14 @@ fun CaptureButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .height(Dimens.innerFabSize)
                 .width(Dimens.innerFabSize)
                 .background(
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White,
                     shape = CircleShape
                 )
         )
         Icon(
             imageVector = Icons.Default.CurrencyExchange,
             contentDescription = "Capture",
-            tint = MaterialTheme.colorScheme.onPrimary
+            tint = Color.Black
         )
     }
 }
@@ -299,12 +304,7 @@ fun LabeledToggleSwitch(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        tonalElevation = 4.dp
-    ) {
+    ViewerPill(modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -329,6 +329,41 @@ fun LabeledToggleSwitch(
             )
         }
     }
+}
+
+/**
+ * A short message shown over the image viewer in the toggle's place, in the same pill, e.g. when
+ * no price tags were detected.
+ */
+@Composable
+fun ViewerMessage(text: String, modifier: Modifier = Modifier) {
+    ViewerPill(modifier = modifier) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            // Same height as the toggle's switch row, so swapping one for the other doesn't jump.
+            modifier = Modifier
+                .height(VIEWER_PILL_CONTENT_HEIGHT)
+                .wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = 16.dp)
+        )
+    }
+}
+
+/** Height of the [Switch] inside [LabeledToggleSwitch], plus its row's vertical padding. */
+private val VIEWER_PILL_CONTENT_HEIGHT = 32.dp + 12.dp
+
+/** Translucent rounded surface the viewer's toggle and messages sit on. */
+@Composable
+private fun ViewerPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        tonalElevation = 4.dp,
+        content = content
+    )
 }
 
 

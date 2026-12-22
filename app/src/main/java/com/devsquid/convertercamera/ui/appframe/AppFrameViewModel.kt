@@ -47,10 +47,17 @@ class AppFrameViewModel (
     /** The selected source and target currencies; updated whenever the session changes. */
     val currencyConverterState = _currencyConverterState.asStateFlow()
 
-    private val _contentState = MutableStateFlow(ContentState.CALCULATOR)
+    private val _contentState = MutableStateFlow(ContentState.CAMERA)
 
-    /** The content currently shown in the frame. Starts as [ContentState.CALCULATOR]. */
+    /** The content currently shown in the frame. Starts as [ContentState.CAMERA]. */
     val contentState = _contentState.asStateFlow()
+
+    /** The user's theme choice: true for dark, false for light, null to follow the system. */
+    val darkMode: StateFlow<Boolean?> = priceConverter.sessionRepository.darkMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Switches the app to dark mode ([dark] true) or light mode, and remembers the choice. */
+    fun setDarkMode(dark: Boolean) = priceConverter.sessionRepository.setDarkMode(dark)
 
     /**
      *
