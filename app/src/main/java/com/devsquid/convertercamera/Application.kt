@@ -2,8 +2,9 @@ package com.devsquid.convertercamera
 
 import android.app.Application
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.devsquid.convertercamera.di.appModule
 import com.devsquid.convertercamera.di.ocrModule
@@ -22,17 +23,25 @@ class Application : Application() {
             modules(roomModule, appModule, ocrModule)
         }
 
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED) // Require network connectivity
-            .build()
-        val refreshWorkRequest = PeriodicWorkRequest.Builder(
-            RefreshWorker::class.java, 60, TimeUnit.MINUTES
-        ).addTag(REFRESH_WORKER_TAG).setConstraints(constraints).build()
+        val workManager = WorkManager.getInstance(this)
+        workManager.cancelAllWorkByTag(LEGACY_REFRESH_WORKER_TAG)
 
-        WorkManager.getInstance(this).enqueue(refreshWorkRequest)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val refreshWorkRequest = PeriodicWorkRequestBuilder<RefreshWorker>(1, TimeUnit.DAYS)
+            .setConstraints(constraints)
+            .build()
+        // Unique work so relaunching the app doesn't reset the schedule or add duplicates.
+        workManager.enqueueUniquePeriodicWork(
+            REFRESH_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            refreshWorkRequest
+        )
     }
 
     companion object {
-        const val REFRESH_WORKER_TAG = "NetworkRefresh"
+        const val REFRESH_WORK_NAME = "CurrencyRateRefresh"
+        private const val LEGACY_REFRESH_WORKER_TAG = "NetworkRefresh"
     }
 }
