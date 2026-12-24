@@ -1,10 +1,16 @@
 package com.devsquid.convertercamera.service
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
 import org.koin.java.KoinJavaComponent.inject
+import java.util.concurrent.TimeUnit
 
 /**
  * Worker class that fetches currency data from Open Exchange Rates API.
@@ -25,6 +31,28 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     companion object {
-        private const val MAX_RETRIES = 3
+        const val MAX_RETRIES = 3
+        const val REFRESH_WORK_NAME = "CurrencyRateRefresh"
+        private const val LEGACY_REFRESH_WORKER_TAG = "NetworkRefresh"
+
+        /**
+         * Schedules the daily refresh as unique work, so calling this on every app launch doesn't
+         * reset the schedule or add duplicates.
+         */
+        fun schedule(workManager: WorkManager) {
+            workManager.cancelAllWorkByTag(LEGACY_REFRESH_WORKER_TAG)
+
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val refreshWorkRequest = PeriodicWorkRequestBuilder<RefreshWorker>(1, TimeUnit.DAYS)
+                .setConstraints(constraints)
+                .build()
+            workManager.enqueueUniquePeriodicWork(
+                REFRESH_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                refreshWorkRequest
+            )
+        }
     }
 }

@@ -1,35 +1,17 @@
 package com.devsquid.convertercamera
 
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.devsquid.convertercamera.di.ocrModule
+import com.devsquid.convertercamera.domain.MLKitTextScanner
 import com.google.mlkit.vision.text.TextRecognizer
-import org.junit.After
-import org.junit.Before
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext.get
-import org.koin.core.context.GlobalContext.startKoin
-import org.koin.core.context.GlobalContext.stopKoin
-import org.junit.Assert.*
 
+/** Uses the Koin graph started by [Application], which also runs in the instrumentation process. */
 @RunWith(AndroidJUnit4::class)
 class OcrModuleTest {
-
-    @Before
-    fun setUp() {
-        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        startKoin {
-            androidContext(appContext)
-            modules(ocrModule)
-        }
-    }
-
-    @After
-    fun tearDown() {
-        stopKoin()
-    }
 
     @Test
     fun testTextRecognizerFactoryLifecycleAndRecreation() {
@@ -50,7 +32,7 @@ class OcrModuleTest {
 
     @Test
     fun testScannersResolution() {
-        val mlKitScanner = get().get<com.devsquid.convertercamera.domain.MLKitTextScanner>()
+        val mlKitScanner = get().get<MLKitTextScanner>()
         assertNotNull(mlKitScanner)
         mlKitScanner.close()
     }

@@ -9,13 +9,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.devsquid.convertercamera.data.CurrencyRepository
 import com.devsquid.convertercamera.data.local.AppDatabase
 import com.devsquid.convertercamera.data.local.CurrencyData
-import com.devsquid.convertercamera.data.local.CurrencyDataDao
 import com.devsquid.convertercamera.data.prefs.SessionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -24,81 +27,87 @@ import org.junit.runner.RunWith
 import java.math.BigDecimal
 import java.util.Date
 
+/** Checks that saved data survives closing and reopening its file, as after the process is killed. */
 @RunWith(AndroidJUnit4::class)
 class DataPersistenceTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private lateinit var db: AppDatabase
-    private lateinit var dao: CurrencyDataDao
+
+    // Separate files so the tests don't touch the app's real database and settings.
+    private val dataStoreFile = context.preferencesDataStoreFile("test_settings")
+    private val scopes = mutableListOf<CoroutineScope>()
 
     @Before
     fun setUp() {
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        dao = db.currencyDataDao()
+        context.deleteDatabase(TEST_DB)
+        dataStoreFile.delete()
     }
 
     @After
     fun tearDown() {
-        db.close()
-    }
-
-    @Test
-    fun testRoomDatabasePersistenceAcrossRecreation() = runBlocking {
-        val currency = CurrencyData(
-            isoCode = "EUR",
-            name = "Euro",
-            symbol = "€",
-            rate = BigDecimal("0.85"),
-            timeStamp = Date(),
-            decimalPlaces = 2
-        )
-        dao.insertCurrency(currency)
-
-        // Verify data exists
-        val retrieved1 = dao.getCurrency("EUR")
-        assertEquals("EUR", retrieved1.isoCode)
-        assertEquals("Euro", retrieved1.name)
-
-        // Simulate process death / closing DB connection
-        db.close()
-
-        // Reopen database
-        val db2 = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val dao2 = db2.currencyDataDao()
-        dao2.insertCurrency(currency)
-        val retrieved2 = dao2.getCurrency("EUR")
-        assertEquals("EUR", retrieved2.isoCode)
-        db2.close()
-    }
-
-    @Test
-    fun testSessionRepositoryDataStorePersistenceAcrossProcessDeath() = runBlocking {
-        val currencyRepository = CurrencyRepository(dao)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        // Separate file so the test doesn't touch the app's real settings.
-        val dataStoreFile = context.preferencesDataStoreFile("test_settings")
+        scopes.forEach { it.cancel() }
+        context.deleteDatabase(TEST_DB)
         dataStoreFile.delete()
-        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { dataStoreFile }
+    }
 
-        // First instance of SessionRepository (simulating app start)
-        val sessionRepo1 = SessionRepository(currencyRepository, scope, dataStore)
-        sessionRepo1.setFromCurrency("JPY")
-        sessionRepo1.setToCurrency("USD")
+    private fun openDatabase() =
+        Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB).build()
 
-        // Allow time for DataStore preferences edit to persist
-        delay(600L)
+    @Test
+    fun roomDataSurvivesReopeningTheDatabase() = runBlocking {
+        val db1 = openDatabase()
+        db1.currencyDataDao().insertCurrency(
+            CurrencyData("EUR", "Euro", "€", BigDecimal("0.85"), Date(), 2)
+        )
+        db1.close()
 
-        // Simulate process death and relaunch by creating a new SessionRepository instance on the same DataStore
-        val sessionRepo2 = SessionRepository(currencyRepository, scope, dataStore)
+        val db2 = openDatabase()
+        try {
+            val retrieved = db2.currencyDataDao().getCurrency("EUR")
+            assertEquals("Euro", retrieved.name)
+            assertEquals(0, BigDecimal("0.85").compareTo(retrieved.rate))
+        } finally {
+            db2.close()
+        }
+    }
 
-        // Allow time for DataStore init flow to read saved preferences
-        delay(600L)
+    @Test
+    fun selectedCurrencyPairSurvivesRecreatingTheDataStore() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val currencyRepository = CurrencyRepository(db.currencyDataDao())
 
-        assertEquals("JPY", sessionRepo2.sessionState.value.fromCurrencyISO)
-        assertEquals("USD", sessionRepo2.sessionState.value.toCurrencyISO)
+            // First launch: pick a pair that differs from the defaults (JPY -> USD).
+            val scope1 = newScope()
+            val dataStore1 = PreferenceDataStoreFactory.create(scope = scope1) { dataStoreFile }
+            val sessionRepo1 = SessionRepository(currencyRepository, scope1, dataStore1)
+            sessionRepo1.setFromCurrency("EUR")
+            sessionRepo1.setToCurrency("GBP")
+            withTimeout(TIMEOUT_MS) {
+                sessionRepo1.sessionState.first { it.fromCurrencyISO == "EUR" && it.toCurrencyISO == "GBP" }
+            }
+
+            // "Process death": shut the DataStore down; only one may be active per file.
+            scope1.coroutineContext.job.cancelAndJoin()
+
+            // Relaunch: a new DataStore reads the pair back from the file.
+            val scope2 = newScope()
+            val dataStore2 = PreferenceDataStoreFactory.create(scope = scope2) { dataStoreFile }
+            val sessionRepo2 = SessionRepository(currencyRepository, scope2, dataStore2)
+            val restored = withTimeout(TIMEOUT_MS) {
+                sessionRepo2.sessionState.first { it != SessionRepository.SessionState() }
+            }
+            assertEquals("EUR", restored.fromCurrencyISO)
+            assertEquals("GBP", restored.toCurrencyISO)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+
+    private companion object {
+        const val TEST_DB = "test_persistence.db"
+        const val TIMEOUT_MS = 5_000L
     }
 }
