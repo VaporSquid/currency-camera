@@ -19,7 +19,7 @@ class PriceConverterTest {
     fun testConvertPrice() {
         every { sessionRepository.convertCurrency(any()) } returns BigDecimal("45.00")
         val converted = priceConverter.convertPrice(BigDecimal("15.00"))
-        assertEquals(0, converted.compareTo(BigDecimal("45.00")))
+        assertEquals(0, converted?.compareTo(BigDecimal("45.00")))
     }
 
     @Test

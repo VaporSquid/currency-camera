@@ -44,4 +44,10 @@
     <string name="retrying">Retrying…</string>
     <string name="close_app">Close app</string>
     <string name="close_image">Close image</string>
+    <string name="selector_title_from">Convert From</string>
+    <string name="selector_title_to">Convert To</string>
+    <string name="error_open_photo">Couldn’t open that photo</string>
+    <string name="error_image_capture">Image capture failed</string>
+    <string name="error_image_decode">Couldn’t show the captured image</string>
+    <string name="error_image_processing">Couldn’t read prices from the image</string>
 </resources>

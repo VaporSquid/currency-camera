@@ -88,20 +88,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
-import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
-import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
+import com.devsquid.convertercamera.ui.SelectorMode
 import com.devsquid.convertercamera.ui.calculator.CalculatorRoute
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.camera.CameraViewer
@@ -133,7 +132,7 @@ internal const val CAMERA_CONTROLS_BACKGROUND_ALPHA = 0.8f
 @Composable
 fun AppFrame(
     appFrameViewModel: AppFrameViewModel = koinViewModel(),
-    onNavigateToSelectorRoute: (Int) -> Unit,
+    onNavigateToSelectorRoute: (SelectorMode) -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit) {
 
@@ -381,6 +380,7 @@ fun CaptureRoute(
                 val hasFlashUnit by hasFlashUnit.collectAsStateWithLifecycle()
                 val torchEnabled by torchEnabled.collectAsStateWithLifecycle()
                 val contentResolver = LocalContext.current.contentResolver
+                val resources = LocalResources.current
                 // System photo picker: no storage permission needed; returns null if cancelled.
                 val pickPhoto = rememberLauncherForActivityResult(
                     ActivityResultContracts.PickVisualMedia()
@@ -440,12 +440,13 @@ fun CaptureRoute(
                             LoadingOverlay()
                         }
                         LaunchedEffect(errorMsg) {
-                            if (errorMsg.isNotEmpty()) {
+                            val messageRes = errorMsg
+                            if (messageRes != null) {
                                 // The snackbar is shown in the app frame's scope, so it carries
                                 // on regardless; clear the error now so returning to the camera
                                 // later doesn't show it again.
-                                val message = errorMsg
-                                errorShown(message)
+                                val message = resources.getString(messageRes)
+                                errorShown(messageRes)
                                 coroutineScope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(
@@ -770,7 +771,7 @@ fun ConversionBar(
     fromCurrencyData: CurrencyListItemData,
     toCurrencyData: CurrencyListItemData,
     onSwapCurrencies: () -> Unit,
-    onNavigateToSelectorRoute: (Int) -> Unit
+    onNavigateToSelectorRoute: (SelectorMode) -> Unit
 ) {
     Row(
         modifier = modifier
@@ -784,7 +785,7 @@ fun ConversionBar(
     ) {
         CurrencyButton(
             modifier = Modifier.weight(1f),
-            onClick = { onNavigateToSelectorRoute(MODE_SET_CONVERT_CURRENCY) },
+            onClick = { onNavigateToSelectorRoute(SelectorMode.FROM) },
             isoCode = fromCurrencyData.isoCode,
             symbol = fromCurrencyData.currencySymbol
         )
@@ -796,7 +797,7 @@ fun ConversionBar(
         }
         CurrencyButton(
             modifier = Modifier.weight(1f),
-            onClick = { onNavigateToSelectorRoute(MODE_SET_ORIGINAL_CURRENCY) },
+            onClick = { onNavigateToSelectorRoute(SelectorMode.TO) },
             isoCode = toCurrencyData.isoCode,
             symbol = toCurrencyData.currencySymbol
         )

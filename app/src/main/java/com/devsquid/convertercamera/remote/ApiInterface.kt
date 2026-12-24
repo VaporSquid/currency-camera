@@ -2,11 +2,11 @@ package com.devsquid.convertercamera.remote
 
 import android.util.Log
 import com.devsquid.convertercamera.BuildConfig
-import com.squareup.moshi.JsonAdapter
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jetbrains.annotations.VisibleForTesting
@@ -22,20 +22,9 @@ class ApiInterface {
      * @return  a map containing the values of the currency iso code and name
      */
     suspend fun makeGetCurrenciesRequest(): Map<String, String>? {
-        var currencyData: Map<String, String>? = null
-
-        val request = Request.Builder().url("$BASE_URL$CURRENCIES_REQUEST").build()
-        println(request.url)
-        val response = withContext(Dispatchers.IO) {
-            client.newCall(request).execute()
-        }
-        if (response.isSuccessful) {
-            val responseBody = response.body.string()
-            currencyData = parseCurrenciesJson(responseBody)
-        } else {
-            println("Error: ${response.code}")
-        }
-        return currencyData
+        Log.d(TAG, "makeGetCurrenciesRequest")
+        val responseBody = fetchBody("$BASE_URL$CURRENCIES_REQUEST") ?: return null
+        return parseCurrenciesJson(responseBody)
     }
 
     /**
@@ -44,24 +33,28 @@ class ApiInterface {
      * @return  a map containing the currency iso code and the current rate against USD
      */
     suspend fun makeGetRatesRequest(): Map<String, BigDecimal>? {
-        var currencyRatesMap: Map<String, BigDecimal>? = null
+        // The URL isn't logged: it contains the API key.
+        Log.d(TAG, "makeGetRatesRequest")
+        val responseBody = fetchBody("$BASE_URL$LATEST_REQUEST$APP_ID$API_KEY") ?: return null
+        return parseLatestRatesJson(responseBody)
+    }
 
-        val request = Request.Builder().url("$BASE_URL$LATEST_REQUEST$APP_ID$API_KEY").build()
-        println(request.url)
-        val response = withContext(Dispatchers.IO) {
-            client.newCall(request).execute()
-        }
-        if (response.isSuccessful) {
-            val responseBody = response.body?.string()
-            if (!responseBody.isNullOrEmpty()) {
-                currencyRatesMap = parseLatestRatesJson(responseBody)
-            } else {
-                Log.e(TAG, "onResponse: : null response")
+    /**
+     * GETs [url] and returns its body, or null if the request failed or the body is empty.
+     * The response is always closed, so its connection goes back to the pool.
+     */
+    private suspend fun fetchBody(url: String): String? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Log.e(TAG, "Request failed: HTTP ${response.code}")
+                return@withContext null
             }
-        } else {
-            Log.e(TAG, "Error: ${response.code}")
+            response.body.string().ifEmpty {
+                Log.e(TAG, "Request returned an empty body")
+                null
+            }
         }
-        return currencyRatesMap
     }
 
     /**
@@ -70,19 +63,8 @@ class ApiInterface {
      * @param   responseBody    The JSON formatted string to be parsed
      */
     @VisibleForTesting
-    fun parseCurrenciesJson(responseBody: String) : Map<String,String>? {
-        println("Response: $responseBody")
-        val type = Types.newParameterizedType(
-            Map::class.java,
-            String::class.java,
-            String::class.java
-        )
-        val adapter: JsonAdapter<Map<String, String>> = Moshi
-            .Builder()
-            .build()
-            .adapter(type)
-        return adapter.fromJson(responseBody)
-    }
+    fun parseCurrenciesJson(responseBody: String): Map<String, String>? =
+        json.decodeFromString<Map<String, String>?>(responseBody)
 
     /**
      * Pareses the JSON response from the Latest Rates API call.
@@ -91,13 +73,12 @@ class ApiInterface {
      */
     @VisibleForTesting
     fun parseLatestRatesJson(responseBody: String): Map<String, BigDecimal>? {
-        println("Response: $responseBody")
-        val adapter = Moshi.Builder()
-            .add(ApiUpdateAdapter())
-            .build()
-            .adapter(CurrencyLatestRatesResponse::class.java)
-        val currencyLatestRatesResponse = adapter.fromJson(responseBody)
-        return currencyLatestRatesResponse?.rates
+        val root = json.parseToJsonElement(responseBody) as? JsonObject ?: return null
+        val rates = root["rates"] as? JsonObject ?: return emptyMap()
+        // Read each rate from its JSON text rather than via a Double, so no precision is lost.
+        return rates.mapNotNull { (isoCode, rate) ->
+            (rate as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { isoCode to it }
+        }.toMap()
     }
 
     companion object {
@@ -107,5 +88,7 @@ class ApiInterface {
         private const val CURRENCIES_REQUEST = "currencies.json"
         private const val APP_ID = "?app_id="
         private const val API_KEY=BuildConfig.API_KEY
+
+        private val json = Json { ignoreUnknownKeys = true }
     }
 }

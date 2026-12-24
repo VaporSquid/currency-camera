@@ -38,8 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
-import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
-import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
+import com.devsquid.convertercamera.ui.SelectorMode
 import com.devsquid.convertercamera.ui.theme.Dimens
 import com.devsquid.convertercamera.ui.theme.PreviewTheme
 import com.devsquid.convertercamera.ui.theme.ScreenPreviews
@@ -71,7 +70,7 @@ fun CurrencySelector(
     recents: List<CurrencyListItemData>,
     selectedIsoCode: String?,
     filterQuery: String,
-    mode: Int,
+    mode: SelectorMode,
     onFilter: (String) -> Unit,
     onSelect: (String) -> Unit,
     onBack: () -> Unit
@@ -93,11 +92,12 @@ fun CurrencySelector(
                         )
                     }
                     Text(
-                        text = when (mode) {
-                            MODE_SET_ORIGINAL_CURRENCY -> "Convert To"
-                            MODE_SET_CONVERT_CURRENCY -> "Convert From"
-                            else -> ""
-                        },
+                        text = stringResource(
+                            when (mode) {
+                                SelectorMode.FROM -> R.string.selector_title_from
+                                SelectorMode.TO -> R.string.selector_title_to
+                            }
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.titleLarge
                     )
@@ -280,7 +280,7 @@ private fun PreviewCurrencySelector(
     currencies: List<CurrencyListItemData>,
     recents: List<CurrencyListItemData> = emptyList(),
     filterQuery: String = "",
-    mode: Int = MODE_SET_CONVERT_CURRENCY,
+    mode: SelectorMode = SelectorMode.FROM,
 ) {
     PreviewTheme {
         CurrencySelector(
@@ -311,7 +311,7 @@ private fun CurrencySelectorFilteredPreview() {
     PreviewCurrencySelector(
         currencies = PreviewCurrencies.filter { it.name.contains("dollar", ignoreCase = true) },
         filterQuery = "dollar",
-        mode = MODE_SET_ORIGINAL_CURRENCY,
+        mode = SelectorMode.TO,
     )
 }
 

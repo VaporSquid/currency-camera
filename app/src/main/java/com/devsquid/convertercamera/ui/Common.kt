@@ -40,5 +40,11 @@ fun formatDecimal(value: Double): String {
     }
 }
 
-const val MODE_SET_ORIGINAL_CURRENCY: Int = 0
-const val MODE_SET_CONVERT_CURRENCY: Int = 1
+/** Which currency of the pair the currency selector sets. */
+enum class SelectorMode {
+    /** The currency prices are read in (convert from). */
+    FROM,
+
+    /** The currency prices are converted into (convert to). */
+    TO,
+}

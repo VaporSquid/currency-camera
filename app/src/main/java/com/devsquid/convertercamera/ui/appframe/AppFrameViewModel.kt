@@ -1,12 +1,13 @@
 package com.devsquid.convertercamera.ui.appframe
 
 import androidx.lifecycle.ViewModel
-import com.devsquid.convertercamera.business.PriceConverter
+import androidx.lifecycle.viewModelScope
+import com.devsquid.convertercamera.database.SessionRepository
+import com.devsquid.convertercamera.database.SettingsRepository
 import com.devsquid.convertercamera.domain.CurrencyRepository
 import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.camera.CameraViewModel.CurrencyConverterState
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,14 +24,14 @@ import java.util.Date
  * ViewModel for the app frame that hosts the camera and calculator content. Owns the selected
  * currency pair and which content is shown.
  *
- * @param viewModelScope Scope the currency observation runs in.
- * @param priceConverter Source of the selected currencies; also used to swap them.
+ * @param sessionRepository Source of the selected currencies; also used to swap them.
+ * @param settingsRepository Stores the user's theme choice.
  * @param fetchCurrencyDataTask Refreshes currency data from the remote API.
  * @param currencyRepository Source of the stored currencies and their last refresh time.
  */
 class AppFrameViewModel (
-    viewModelScope: CoroutineScope,
-    private val priceConverter: PriceConverter,
+    private val sessionRepository: SessionRepository,
+    private val settingsRepository: SettingsRepository,
     private val fetchCurrencyDataTask: FetchCurrencyDataTask,
     currencyRepository: CurrencyRepository,
 ): ViewModel() {
@@ -63,14 +64,14 @@ class AppFrameViewModel (
     val contentState = _contentState.asStateFlow()
 
     /** The user's theme choice: true for dark, false for light, null to follow the system. */
-    val darkMode: StateFlow<Boolean?> = priceConverter.sessionRepository.darkMode
+    val darkMode: StateFlow<Boolean?> = settingsRepository.darkModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * Switches the app to dark mode ([dark] true), light mode (false) or the system theme (null),
      * and remembers the choice.
      */
-    fun setDarkMode(dark: Boolean?) = priceConverter.sessionRepository.setDarkMode(dark)
+    fun setDarkMode(dark: Boolean?) = settingsRepository.setDarkMode(dark)
 
     init {
         // The periodic refresh only runs with a connection, so fetch now if there's no data yet;
@@ -79,7 +80,7 @@ class AppFrameViewModel (
             if (currencyRepository.observeCurrencies().first().isEmpty()) refreshCurrencyData()
         }
         viewModelScope.launch {
-            priceConverter.sessionRepository.currencyDataState.collect { state ->
+            sessionRepository.currencyDataState.collect { state ->
                 if (state?.fromCurrencyData != null && state.toCurrencyData != null) {
                     _currencyConverterState.update {
                         CurrencyConverterState(
@@ -113,7 +114,7 @@ class AppFrameViewModel (
      * Swaps the active convert from and convert to currencies
      */
     fun swapCurrencies() {
-        priceConverter.swapCurrencies()
+        sessionRepository.swapCurrency()
     }
 }
 

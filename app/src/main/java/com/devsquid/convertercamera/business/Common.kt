@@ -5,13 +5,23 @@ import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
 
-fun BigDecimal.format(currencyCode: String, locale: Locale = Locale.getDefault()): String {
-    if (this <= BigDecimal.ZERO) return "null"
-    val currency = Currency.getInstance(currencyCode)
-    val format = NumberFormat.getCurrencyInstance(locale)
-    format.currency = currency
-    format.minimumFractionDigits = currency.defaultFractionDigits
-    format.maximumFractionDigits = currency.defaultFractionDigits
+/**
+ * Currency formatters, reused per locale and currency since every overlay label is formatted.
+ * Per thread because [NumberFormat] isn't thread-safe and scanners format off the main thread.
+ */
+private val currencyFormats = ThreadLocal.withInitial { HashMap<Pair<Locale, String>, NumberFormat>() }
+
+/** Formats this amount as a price in [currencyCode], or returns null if it isn't positive. */
+fun BigDecimal.format(currencyCode: String, locale: Locale = Locale.getDefault()): String? {
+    if (this <= BigDecimal.ZERO) return null
+    val format = currencyFormats.get()!!.getOrPut(locale to currencyCode) {
+        val currency = Currency.getInstance(currencyCode)
+        NumberFormat.getCurrencyInstance(locale).apply {
+            this.currency = currency
+            minimumFractionDigits = currency.defaultFractionDigits
+            maximumFractionDigits = currency.defaultFractionDigits
+        }
+    }
     return format.format(this)
 }
 

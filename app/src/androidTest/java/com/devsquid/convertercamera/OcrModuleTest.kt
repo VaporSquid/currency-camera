@@ -53,9 +53,5 @@ class OcrModuleTest {
         val mlKitScanner = get().get<com.devsquid.convertercamera.business.MLKitTextScanner>()
         assertNotNull(mlKitScanner)
         mlKitScanner.close()
-
-        val aiScanner = get().get<com.devsquid.convertercamera.business.AITextScanner>()
-        assertNotNull(aiScanner)
-        aiScanner.close()
     }
 }

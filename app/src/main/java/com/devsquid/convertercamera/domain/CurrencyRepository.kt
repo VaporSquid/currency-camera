@@ -12,31 +12,16 @@ import java.util.Date
 class CurrencyRepository(private val currencyDataDao: CurrencyDataDao) {
 
     /**
-     * Updates currency data on the database layer
+     * Saves currency data on the database layer, adding new currencies and updating known ones
+     * in a single transaction.
      *
      * @param   currencyRates    the domain layer object containing currency information
      */
-    suspend fun insertCurrencyData(currencyRates: List<CurrencyRate>, timestamp: Date) {
-        currencyDataDao.insertCurrency(currencyRates.map {
+    suspend fun upsertCurrencyData(currencyRates: List<CurrencyRate>, timestamp: Date) {
+        currencyDataDao.upsertCurrencies(currencyRates.map {
             it.toCurrencyData(timestamp)
         })
     }
-
-    /**
-     * Updates currency data on the database layer
-     *
-     * @param   currencyRates    the domain layer object containing currency information
-     */
-    suspend fun updateCurrencyData(currencyRates: List<CurrencyRate>, timestamp: Date) {
-        currencyDataDao.updateCurrency(currencyRates.map {
-            it.toCurrencyData(timestamp)
-        })
-    }
-
-    /**
-     * Returns the IsoCodes for all the currencies in the database
-     */
-    fun getCurrencyIsoCodes(): Collection<String> = currencyDataDao.getAllCurrencyIsoCodes()
 
     /**
      * Returns the IsoCodes for all the currencies in the database

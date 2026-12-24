@@ -1,7 +1,7 @@
 package com.devsquid.convertercamera.service
 
 import android.content.Context
-import androidx.work.Worker
+import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
 import org.koin.java.KoinJavaComponent.inject
@@ -10,20 +10,21 @@ import org.koin.java.KoinJavaComponent.inject
  * Worker class that fetches currency data from Open Exchange Rates API.
  * Saves received data to database
  */
-class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     private val fetchCurrencyDataTask: FetchCurrencyDataTask by inject(FetchCurrencyDataTask::class.java)
 
-    override fun doWork(): Result {
-        startFetchTask()
-        return Result.success()
+    /**
+     * Waits for the fetch to finish, so the process isn't stopped part way through. A failure is
+     * retried with WorkManager's backoff a few times; after that the next daily run tries again.
+     */
+    override suspend fun doWork(): Result = when {
+        fetchCurrencyDataTask.refresh() -> Result.success()
+        runAttemptCount < MAX_RETRIES -> Result.retry()
+        else -> Result.failure()
     }
 
-    /**
-     * Launches a coroutine that calls the api and reads and saves the received data into the
-     * database.
-     */
-    private fun startFetchTask() {
-        fetchCurrencyDataTask.run()
+    companion object {
+        private const val MAX_RETRIES = 3
     }
 }

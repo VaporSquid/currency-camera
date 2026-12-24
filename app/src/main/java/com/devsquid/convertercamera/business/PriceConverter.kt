@@ -3,22 +3,22 @@ package com.devsquid.convertercamera.business
 import com.devsquid.convertercamera.database.SessionRepository
 import java.math.BigDecimal
 
-class PriceConverter(val sessionRepository: SessionRepository) {
+/** Converts amounts between the selected currencies at the current rate. */
+class PriceConverter(private val sessionRepository: SessionRepository) {
 
     fun toIsoCode() = sessionRepository.currencyDataState.value?.toCurrencyData?.isoCode ?: ""
     fun fromIsoCode() = sessionRepository.currencyDataState.value?.fromCurrencyData?.isoCode ?: ""
 
-    /** Converts [amount] from the "from" currency to the "to" currency. Returns -1 if no rate is available. */
-    fun convertPrice(amount: BigDecimal): BigDecimal {
+    /** The selected currencies and their rates; collect it to re-convert when they change. */
+    val currencyDataState = sessionRepository.currencyDataState
+
+    /** Converts [amount] from the "from" currency to the "to" currency, or returns null if no rate is available. */
+    fun convertPrice(amount: BigDecimal): BigDecimal? {
         return sessionRepository.convertCurrency(amount)
     }
 
-    /** Converts [amount] from the "to" currency back to the "from" currency. Returns -1 if no rate is available. */
-    fun reverseConvertPrice(amount: BigDecimal): BigDecimal {
+    /** Converts [amount] from the "to" currency back to the "from" currency, or returns null if no rate is available. */
+    fun reverseConvertPrice(amount: BigDecimal): BigDecimal? {
         return sessionRepository.reverseConvertCurrency(amount)
-    }
-
-    fun swapCurrencies() {
-        sessionRepository.swapCurrency()
     }
 }

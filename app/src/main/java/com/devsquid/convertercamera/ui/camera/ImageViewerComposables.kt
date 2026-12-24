@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -228,6 +229,7 @@ fun ZoomableImageViewer(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var initialScaleApplied by remember { mutableStateOf(false) }
+    val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -333,7 +335,7 @@ fun ZoomableImageViewer(
                 }
             ) {
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit
@@ -394,16 +396,19 @@ fun ConvertedPriceOverlay(
         val heightPx = overlay.rectInBitmapCoords.height() * fitScale
 
         if (widthPx > 0 && heightPx > 0) {
-            OverlayTextBox(
-                data = overlay,
-                right = letterboxX + overlay.rectInBitmapCoords.right * fitScale,
-                top = letterboxY + overlay.rectInBitmapCoords.top * fitScale,
-                widthPx = widthPx,
-                heightPx = heightPx,
-                rotation = overlay.rotation,
-                onPriceTapped = onPriceTapped,
-                onPriceLongTapped = onPriceLongTapped
-            )
+            // Keyed so hiding or changing one label doesn't recompose or re-measure the others.
+            key(overlay.id) {
+                OverlayTextBox(
+                    data = overlay,
+                    right = letterboxX + overlay.rectInBitmapCoords.right * fitScale,
+                    top = letterboxY + overlay.rectInBitmapCoords.top * fitScale,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    rotation = overlay.rotation,
+                    onPriceTapped = onPriceTapped,
+                    onPriceLongTapped = onPriceLongTapped
+                )
+            }
         }
     }
 }
@@ -448,10 +453,10 @@ fun OverlayTextBox(
     // Font size follows the recognized text height, but never below the minimum.
     val fontPx = maxOf(heightPx, minFontPx)
     val targetFontSize = with(density) { fontPx.toSp() }
-    val textLayoutResult = textMeasurer.measure(
-        text = data.replacementText,
-        style = baseStyle.copy(fontSize = targetFontSize)
-    )
+    val textStyle = baseStyle.copy(fontSize = targetFontSize)
+    val textLayoutResult = remember(data.replacementText, textStyle, textMeasurer) {
+        textMeasurer.measure(text = data.replacementText, style = textStyle)
+    }
     val fitWidthScale =
         if (textLayoutResult.size.width > 0)
             (widthPx / textLayoutResult.size.width).coerceAtMost(1f)
@@ -517,7 +522,7 @@ fun OverlayTextBox(
         Text(
             text = data.replacementText,
             color = if (data.hidden) Color.Transparent else contentColor,
-            style = baseStyle.copy(fontSize = targetFontSize),
+            style = textStyle,
             softWrap = false,
             modifier = Modifier.padding(horizontal = Dimens.spacingMedium, vertical = 0.dp)
         )

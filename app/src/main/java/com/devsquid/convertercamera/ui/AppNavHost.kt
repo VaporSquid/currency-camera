@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 object CameraRoute
 
 @Serializable
-data class SelectorRoute(val mode: Int)
+data class SelectorRoute(val mode: SelectorMode)
 
 
 @Composable
@@ -26,7 +26,7 @@ fun AppNavHost(
     NavHost(navController = navController, startDestination = CameraRoute) {
         composable<CameraRoute> {
             AppFrame(
-                onNavigateToSelectorRoute = { mode: Int ->
+                onNavigateToSelectorRoute = { mode ->
                     navController.navigate(SelectorRoute(mode))
                 },
                 onBack = { navController.popBackStack() },

@@ -41,7 +41,7 @@ class CalculatorViewModel(
      */
     val totals: StateFlow<Totals> = combine(
         _rows,
-        priceConverter.sessionRepository.currencyDataState
+        priceConverter.currencyDataState
     ) { rows, _ -> totalsOf(rows) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, totalsOf(_rows.value))
 
@@ -129,16 +129,13 @@ class CalculatorViewModel(
     init {
         // Re-convert every row when the selected currencies or their rates change.
         viewModelScope.launch {
-            priceConverter.sessionRepository.currencyDataState
-                .map {
-                    Triple(
-                        it?.fromCurrencyData?.isoCode,
-                        it?.toCurrencyData?.isoCode,
-                        it?.conversionRate
-                    )
-                }
-                .distinctUntilChanged()
-                .collect { recalculateAll() }
+            priceConverter.currencyDataState.map {
+                Triple(
+                    it?.fromCurrencyData?.isoCode,
+                    it?.toCurrencyData?.isoCode,
+                    it?.conversionRate
+                )
+            }.distinctUntilChanged().collect { recalculateAll() }
         }
     }
 
@@ -185,13 +182,13 @@ class CalculatorViewModel(
         inputIso: String,
         outputIso: String,
         current: String,
-        conversion: (BigDecimal) -> BigDecimal,
+        conversion: (BigDecimal) -> BigDecimal?,
     ): String {
         if (input.isBlank()) return ""
         val parsed = textParser.parsePriceText(input, inputIso)
         val value = parsed.value
         if (parsed.status == TextParser.Status.MALFORMED || value == null) return current
-        val converted = conversion(value)
+        val converted = conversion(value) ?: return ""
         if (converted < BigDecimal.ZERO) return ""
         return converted
             .setScale(TextParser.currencyExponent(outputIso), RoundingMode.HALF_UP)

@@ -8,11 +8,12 @@ import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.RectF
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -20,7 +21,7 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.devsquid.convertercamera.business.AITextScanner
+import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.business.MLKitTextScanner
 import com.devsquid.convertercamera.business.PriceConverter
 import com.devsquid.convertercamera.business.TextScanner
@@ -54,13 +55,11 @@ import kotlin.math.roundToInt
  * preview ([CaptureUiState.Camera]) or a captured image with its overlays ([CaptureUiState.Viewer]).
  *
  * @param mlKitTextScanner Scanner currently used for price recognition.
- * @param aiTextScanner Gemini Nano scanner; not used yet, only closed in [onCleared].
  * @param priceConverter Converts recognized amounts into the selected target currency.
  * @param camera Wrapper around the CameraX preview, capture and zoom controls.
  */
 class CameraViewModel(
     private val mlKitTextScanner: MLKitTextScanner,
-    private val aiTextScanner: AITextScanner,
     private val priceConverter: PriceConverter,
     private val camera: Camera
 ): ViewModel() {
@@ -81,25 +80,23 @@ class CameraViewModel(
 
     init {
         viewModelScope.launch {
-            priceConverter.sessionRepository.currencyDataState
-                .map {
-                    Triple(
-                        it?.fromCurrencyData?.isoCode,
-                        it?.toCurrencyData?.isoCode,
-                        it?.conversionRate
-                    )
-                }
-                .distinctUntilChanged()
-                .collect { reconvertOverlays() }
+            priceConverter.currencyDataState.map {
+                Triple(
+                    it?.fromCurrencyData?.isoCode,
+                    it?.toCurrencyData?.isoCode,
+                    it?.conversionRate
+                )
+            }.collect { reconvertOverlays() }
         }
     }
 
     /**
-     * Releases the text scanners' native resources when the ViewModel is destroyed.
+     * Releases the text scanner's native resources and the camera's references to the screen
+     * when the ViewModel is destroyed.
      */
     override fun onCleared() {
         mlKitTextScanner.close()
-        aiTextScanner.close()
+        camera.release()
     }
 
     /** The running capture or rescan, if any; see [cancelProcessing]. */
@@ -117,12 +114,12 @@ class CameraViewModel(
      * Clears [CaptureUiState.errorMsg] if it is still [message], once the UI has shown it, so it
      * isn't shown again when the camera screen is recreated. A newer error is left alone.
      */
-    fun errorShown(message: String) {
+    fun errorShown(@StringRes message: Int) {
         _captureUiState.update { state ->
             if (state.errorMsg != message) state
             else when (state) {
-                is CaptureUiState.Camera -> state.copy(errorMsg = "")
-                is CaptureUiState.Viewer -> state.copy(errorMsg = "")
+                is CaptureUiState.Camera -> state.copy(errorMsg = null)
+                is CaptureUiState.Viewer -> state.copy(errorMsg = null)
             }
         }
     }
@@ -168,10 +165,11 @@ class CameraViewModel(
      * captured image, overlays and errors are all reported through [captureUiState].
      */
     fun captureImage() {
+        processingJob?.cancel()
         processingJob = viewModelScope.launch {
             _captureUiState.value = CaptureUiState.Camera(processing = true)
             try {
-                val scanner = mlKitTextScanner //  if (_isAiScannerEnabled.value) aiTextScanner else
+                val scanner = mlKitTextScanner
                 captureAndScan(scanner)
             } catch (e: CancellationException) {
                 clearCapturedImage()
@@ -198,7 +196,7 @@ class CameraViewModel(
             try {
                 val bitmap = withContext(Dispatchers.IO) { decodeGalleryImage(contentResolver, uri) }
                 if (bitmap == null) {
-                    _captureUiState.value = CaptureUiState.Camera(errorMsg = "Couldn't open that photo")
+                    _captureUiState.value = CaptureUiState.Camera(errorMsg = R.string.error_open_photo)
                     return@launch
                 }
                 _captureUiState.value = CaptureUiState.Viewer(image = bitmap, processing = true)
@@ -286,7 +284,7 @@ class CameraViewModel(
             camera.captureImage()
         } catch (e: ImageCaptureException) {
             Log.e(TAG, "Capture failed", e)
-            _captureUiState.update { CaptureUiState.Camera(errorMsg = "Image capture failed")}
+            _captureUiState.update { CaptureUiState.Camera(errorMsg = R.string.error_image_capture) }
             null
         } finally {
             // The torch is only needed for the shot; turn it off once the frame is taken (or the
@@ -336,7 +334,7 @@ class CameraViewModel(
                 ) }
             } else {
                 Log.e(TAG, "Could not decode the captured JPEG for display")
-                _captureUiState.update { CaptureUiState.Camera(errorMsg = "Problem decoding bitmap") }
+                _captureUiState.update { CaptureUiState.Camera(errorMsg = R.string.error_image_decode) }
             }
         }
     }
@@ -401,14 +399,13 @@ class CameraViewModel(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Error recognizing prices", e)
-            _captureUiState.update { CaptureUiState.Camera(errorMsg = "Image processing failed")}
+            _captureUiState.update { CaptureUiState.Camera(errorMsg = R.string.error_image_processing) }
             emptyList()
         }
 
     /**
      * Shows [results] as the overlays for the current image. Results whose converted amount isn't
-     * positive (a "0" read off the tag, or a missing rate) are dropped: format() renders them as
-     * "null".
+     * positive (a "0" read off the tag, or a missing rate) are dropped, since they can't be formatted.
      *
      * Only applies while the UI is showing a [CaptureUiState.Viewer]; otherwise the state is left
      * unchanged. Clears the processing flag. When nothing displayable remains, the overlays are
@@ -421,7 +418,9 @@ class CameraViewModel(
      */
     private suspend fun publish(results: List<ScannedTextData>) {
         val fromIsoCode = priceConverter.fromIsoCode()
-        val displayable = results.filter { priceConverter.convertPrice(it.originalValue) > BigDecimal.ZERO }
+        val displayable = results.filter {
+            (priceConverter.convertPrice(it.originalValue) ?: BigDecimal.ZERO) > BigDecimal.ZERO
+        }
 
         val image = (_captureUiState.value as? CaptureUiState.Viewer)?.image
         val colors = if (image == null) emptyMap() else withContext(Dispatchers.Default) {
@@ -436,7 +435,7 @@ class CameraViewModel(
                         it.toOverlayText(fromIsoCode, colors[it.id].takeIf { current.image === image })
                             .reconverted(fromIsoCode, priceConverter.toIsoCode())
                     },
-                    errorMsg = "",
+                    errorMsg = null,
                     processing = false
                 )
             else current
@@ -483,17 +482,16 @@ class CameraViewModel(
 
     /**
      * Returns this overlay with its text converted into [toIsoCode] at the current rate. If no
-     * positive conversion is available (e.g. rates not loaded yet), the overlay is left unchanged
-     * rather than showing "null".
+     * positive conversion is available (e.g. rates not loaded yet), the overlay is left unchanged.
      *
      * @param fromIsoCode The source currency, used to re-check for a possible ¥ misread.
      * @param toIsoCode The target currency the text is formatted in.
      */
     private fun OverlayText.reconverted(fromIsoCode: String, toIsoCode: String): OverlayText {
-        val converted = priceConverter.convertPrice(originalValue)
-        if (converted <= BigDecimal.ZERO || toIsoCode.isEmpty()) return this
+        if (toIsoCode.isEmpty()) return this
+        val formatted = priceConverter.convertPrice(originalValue)?.format(toIsoCode) ?: return this
         return copy(
-            replacementText = sign + converted.format(toIsoCode),
+            replacementText = sign + formatted,
             possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
         )
     }
@@ -589,16 +587,16 @@ data class OverlayText(
  * UI state of the camera content.
  *
  * @property processing True while a capture or price recognition is running.
- * @property errorMsg Message to show the user, or an empty string if there is no error.
+ * @property errorMsg String resource of the message to show the user, or null if there is no error.
  */
 sealed interface CaptureUiState {
     val processing: Boolean
-    val errorMsg: String
+    @get:StringRes val errorMsg: Int?
 
     /** The live camera preview is shown; no image has been captured, or it was discarded. */
     data class Camera(
         override val processing: Boolean = false,
-        override val errorMsg: String = ""
+        @StringRes override val errorMsg: Int? = null
     ): CaptureUiState
 
     /**
@@ -611,6 +609,6 @@ sealed interface CaptureUiState {
         val image: Bitmap,
         val overlays: List<OverlayText> = emptyList(),
         override val processing: Boolean = false,
-        override val errorMsg: String = "",
+        @StringRes override val errorMsg: Int? = null,
     ) : CaptureUiState
 }

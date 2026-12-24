@@ -6,10 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.devsquid.convertercamera.database.SessionRepository
+import com.devsquid.convertercamera.database.SettingsRepository
 import com.devsquid.convertercamera.domain.CurrencyRepository
 import com.devsquid.convertercamera.ui.CurrencyListItemData
-import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
-import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
+import com.devsquid.convertercamera.ui.SelectorMode
 import com.devsquid.convertercamera.ui.SelectorRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,18 +26,17 @@ import kotlinx.coroutines.launch
  *
  * @param currencyRepository Source of the available currencies.
  * @param sessionRepository Stores the selected source and target currencies.
+ * @param settingsRepository Stores the recently selected currencies.
  * @param savedStateHandle Holds the [SelectorRoute] arguments, including [mode].
  */
 class CurrencySelectorViewModel(
-    val currencyRepository: CurrencyRepository,
-    val sessionRepository: SessionRepository,
+    private val currencyRepository: CurrencyRepository,
+    private val sessionRepository: SessionRepository,
+    private val settingsRepository: SettingsRepository,
     savedStateHandle: SavedStateHandle): ViewModel() {
 
-    /**
-     * Which currency is being picked: [MODE_SET_ORIGINAL_CURRENCY] sets the target (convert to)
-     * currency, [MODE_SET_CONVERT_CURRENCY] sets the source (convert from) currency.
-     */
-    val mode: Int = savedStateHandle.toRoute<SelectorRoute>().mode
+    /** Which currency of the pair is being picked. */
+    val mode: SelectorMode = savedStateHandle.toRoute<SelectorRoute>().mode
 
     private val _filterQuery = MutableStateFlow("")
 
@@ -67,7 +66,7 @@ class CurrencySelectorViewModel(
      * query is active, so search results are shown as a single list.
      */
     val recentsState = combine(
-        sessionRepository.recentCurrencies,
+        settingsRepository.recentCurrencies,
         _currenciesState,
         _filterQuery
     ) { recentIsoCodes, currencies, query ->
@@ -79,15 +78,14 @@ class CurrencySelectorViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    /** ISO code of the currency currently set for [mode], or null if [mode] is invalid. */
-    val selectedIsoCode: StateFlow<String?> = sessionRepository.sessionState
+    /** ISO code of the currency currently set for [mode]. */
+    val selectedIsoCode: StateFlow<String> = sessionRepository.sessionState
         .map { it.isoCodeFor(mode) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, sessionRepository.sessionState.value.isoCodeFor(mode))
 
-    private fun SessionRepository.SessionState.isoCodeFor(mode: Int): String? = when (mode) {
-        MODE_SET_ORIGINAL_CURRENCY -> toCurrencyISO
-        MODE_SET_CONVERT_CURRENCY -> fromCurrencyISO
-        else -> null
+    private fun SessionRepository.SessionState.isoCodeFor(mode: SelectorMode): String = when (mode) {
+        SelectorMode.TO -> toCurrencyISO
+        SelectorMode.FROM -> fromCurrencyISO
     }
 
     init {
@@ -112,11 +110,10 @@ class CurrencySelectorViewModel(
      * @param isoCode ISO 4217 code of the selected currency.
      */
     fun onSelect(isoCode: String) {
-        sessionRepository.addRecentCurrency(isoCode)
+        settingsRepository.addRecentCurrency(isoCode)
         when (mode) {
-            MODE_SET_ORIGINAL_CURRENCY -> sessionRepository.setToCurrency(isoCode)
-            MODE_SET_CONVERT_CURRENCY -> sessionRepository.setFromCurrency(isoCode)
-            else -> Log.e(TAG, "Illegal argument")
+            SelectorMode.TO -> sessionRepository.setToCurrency(isoCode)
+            SelectorMode.FROM -> sessionRepository.setFromCurrency(isoCode)
         }
     }
 

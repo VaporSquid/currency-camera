@@ -1,6 +1,8 @@
 package com.devsquid.convertercamera
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -77,17 +79,21 @@ class DataPersistenceTest {
     fun testSessionRepositoryDataStorePersistenceAcrossProcessDeath() = runBlocking {
         val currencyRepository = CurrencyRepository(dao)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Separate file so the test doesn't touch the app's real settings.
+        val dataStoreFile = context.preferencesDataStoreFile("test_settings")
+        dataStoreFile.delete()
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { dataStoreFile }
 
         // First instance of SessionRepository (simulating app start)
-        val sessionRepo1 = SessionRepository(currencyRepository, scope, context)
+        val sessionRepo1 = SessionRepository(currencyRepository, scope, dataStore)
         sessionRepo1.setFromCurrency("JPY")
         sessionRepo1.setToCurrency("USD")
 
         // Allow time for DataStore preferences edit to persist
         delay(600L)
 
-        // Simulate process death and relaunch by creating a new SessionRepository instance with the same context
-        val sessionRepo2 = SessionRepository(currencyRepository, scope, context)
+        // Simulate process death and relaunch by creating a new SessionRepository instance on the same DataStore
+        val sessionRepo2 = SessionRepository(currencyRepository, scope, dataStore)
 
         // Allow time for DataStore init flow to read saved preferences
         delay(600L)

@@ -18,6 +18,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executor
@@ -30,7 +31,12 @@ class Camera(private val executor: Executor) {
     private var imageCapture: ImageCapture? = null
     private var cameraControl: CameraControl? = null
     private var tiltSensor: TiltSensor? = null
-    private var tiltLifecycleOwner: LifecycleOwner? = null
+    private var boundLifecycleOwner: LifecycleOwner? = null
+
+    /** Releases everything when the lifecycle the camera is bound to is destroyed. */
+    private val releaseOnDestroy = object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) = release()
+    }
 
     /** True if the bound camera has a flash unit (so the torch can be used). */
     var hasFlashUnit: Boolean = false
@@ -83,11 +89,33 @@ class Camera(private val executor: Executor) {
 
         // Track the phone's tilt while the camera is in use, for leveling captured frames.
         val sensor = tiltSensor ?: TiltSensor(context).also { tiltSensor = it }
-        if (tiltLifecycleOwner !== lifecycleOwner) {
-            tiltLifecycleOwner?.lifecycle?.removeObserver(sensor)
+        if (boundLifecycleOwner !== lifecycleOwner) {
+            boundLifecycleOwner?.lifecycle?.let {
+                it.removeObserver(sensor)
+                it.removeObserver(releaseOnDestroy)
+            }
             lifecycleOwner.lifecycle.addObserver(sensor)
-            tiltLifecycleOwner = lifecycleOwner
+            lifecycleOwner.lifecycle.addObserver(releaseOnDestroy)
+            boundLifecycleOwner = lifecycleOwner
         }
+    }
+
+    /**
+     * Drops the references to the bound lifecycle and camera use cases and stops the tilt sensor,
+     * so nothing outlives the screen. Called when the bound lifecycle is destroyed and when the
+     * owning ViewModel is cleared; [bindCamera] sets everything up again. Main thread only.
+     */
+    fun release() {
+        boundLifecycleOwner?.lifecycle?.let { lifecycle ->
+            tiltSensor?.let(lifecycle::removeObserver)
+            lifecycle.removeObserver(releaseOnDestroy)
+        }
+        boundLifecycleOwner = null
+        tiltSensor?.stop()
+        tiltSensor = null
+        imageCapture = null
+        cameraControl = null
+        hasFlashUnit = false
     }
 
     /**
