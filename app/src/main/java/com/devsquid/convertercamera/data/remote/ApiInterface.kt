@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.remote
+package com.devsquid.convertercamera.data.remote
 
 import android.util.Log
 import com.devsquid.convertercamera.BuildConfig

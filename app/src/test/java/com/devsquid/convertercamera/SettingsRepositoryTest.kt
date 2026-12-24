@@ -1,7 +1,7 @@
 package com.devsquid.convertercamera
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import com.devsquid.convertercamera.database.SettingsRepository
+import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -1,10 +1,10 @@
 package com.devsquid.convertercamera
 
 import android.util.Log
-import com.devsquid.convertercamera.domain.CurrencyRate
-import com.devsquid.convertercamera.domain.CurrencyRepository
-import com.devsquid.convertercamera.remote.ApiInterface
-import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.data.remote.ApiInterface
+import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.model.CurrencyRate
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

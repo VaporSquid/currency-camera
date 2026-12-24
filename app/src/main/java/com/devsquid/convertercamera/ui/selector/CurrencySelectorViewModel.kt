@@ -5,9 +5,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.database.SettingsRepository
-import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.SelectorMode
 import com.devsquid.convertercamera.ui.SelectorRoute

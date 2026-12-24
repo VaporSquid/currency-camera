@@ -11,7 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.devsquid.convertercamera.database.SettingsRepository
+import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.ui.theme.ConverterCameraTheme
 import org.koin.android.ext.android.inject
 

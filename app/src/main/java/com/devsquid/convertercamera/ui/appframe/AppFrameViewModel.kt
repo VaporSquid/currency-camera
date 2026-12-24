@@ -2,12 +2,11 @@ package com.devsquid.convertercamera.ui.appframe
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.database.SettingsRepository
-import com.devsquid.convertercamera.domain.CurrencyRepository
-import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.data.prefs.SettingsRepository
+import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
 import com.devsquid.convertercamera.ui.CurrencyListItemData
-import com.devsquid.convertercamera.ui.camera.CameraViewModel.CurrencyConverterState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +116,17 @@ class AppFrameViewModel (
         sessionRepository.swapCurrency()
     }
 }
+
+/**
+ * The currency pair currently selected for conversion.
+ *
+ * @property fromCurrency The currency prices are read in (the source currency).
+ * @property toCurrencyData The currency prices are converted into (the target currency).
+ */
+data class CurrencyConverterState(
+    val fromCurrency: CurrencyListItemData = CurrencyListItemData(),
+    val toCurrencyData: CurrencyListItemData = CurrencyListItemData()
+)
 
 /** The content the app frame can show. */
 enum class ContentState {

@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.business
+package com.devsquid.convertercamera.domain
 
 import android.graphics.Bitmap
 import android.graphics.RectF

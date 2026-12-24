@@ -1,7 +1,7 @@
-package com.devsquid.convertercamera.remote
+package com.devsquid.convertercamera.data.remote
 
-import com.devsquid.convertercamera.domain.CurrencyRate
-import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.model.CurrencyRate
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

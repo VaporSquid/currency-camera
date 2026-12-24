@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.database
+package com.devsquid.convertercamera.data.prefs
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.devsquid.convertercamera.FROM_CURRENCY_ISO
 import com.devsquid.convertercamera.TO_CURRENCY_ISO
-import com.devsquid.convertercamera.domain.CurrencyRate
-import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.model.CurrencyDataState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 /**
  * The selected currency pair and its rates.
@@ -97,27 +96,5 @@ class SessionRepository(
         val decimalDelimiter: Char = '.'
     ) {
         fun swapped() = copy(fromCurrencyISO = toCurrencyISO, toCurrencyISO = fromCurrencyISO)
-    }
-
-    // This is the volatile and just saved in memory
-    data class CurrencyDataState(
-        val fromCurrencyData: CurrencyRate? = null,
-        val toCurrencyData: CurrencyRate? = null,
-    ) {
-        /**
-         * Units of the "to" currency per unit of the "from" currency, or null if either currency
-         * is missing or the "from" rate isn't positive.
-         */
-        val conversionRate: BigDecimal? =
-            if (toCurrencyData != null && fromCurrencyData != null && fromCurrencyData.rateAgainstUsd > BigDecimal.ZERO)
-                toCurrencyData.rateAgainstUsd.divide(fromCurrencyData.rateAgainstUsd, 10, RoundingMode.HALF_UP)
-            else null
-
-        /** Converts [amount] into the "to" currency, or returns null if there is no rate. */
-        fun convertPrice(amount: BigDecimal): BigDecimal? = conversionRate?.let { amount.multiply(it) }
-
-        /** Converts [amount] back into the "from" currency, or returns null if there is no positive rate. */
-        fun reverseConvertPrice(amount: BigDecimal): BigDecimal? =
-            conversionRate?.takeIf { it > BigDecimal.ZERO }?.let { amount.divide(it, 10, RoundingMode.HALF_UP) }
     }
 }

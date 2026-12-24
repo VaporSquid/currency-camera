@@ -2,8 +2,8 @@ package com.devsquid.convertercamera.ui.calculator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.devsquid.convertercamera.business.PriceConverter
-import com.devsquid.convertercamera.business.TextParser
+import com.devsquid.convertercamera.domain.PriceConverter
+import com.devsquid.convertercamera.domain.TextParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

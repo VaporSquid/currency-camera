@@ -6,11 +6,11 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.devsquid.convertercamera.database.AppDatabase
-import com.devsquid.convertercamera.database.CurrencyData
-import com.devsquid.convertercamera.database.CurrencyDataDao
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.data.local.AppDatabase
+import com.devsquid.convertercamera.data.local.CurrencyData
+import com.devsquid.convertercamera.data.local.CurrencyDataDao
+import com.devsquid.convertercamera.data.prefs.SessionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

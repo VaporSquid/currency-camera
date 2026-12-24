@@ -1,7 +1,8 @@
-package com.devsquid.convertercamera.domain
+package com.devsquid.convertercamera.data
 
-import com.devsquid.convertercamera.database.CurrencyData
-import com.devsquid.convertercamera.database.CurrencyDataDao
+import com.devsquid.convertercamera.data.local.CurrencyData
+import com.devsquid.convertercamera.data.local.CurrencyDataDao
+import com.devsquid.convertercamera.model.CurrencyRate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.Date

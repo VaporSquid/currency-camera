@@ -8,7 +8,6 @@ import android.graphics.ImageDecoder
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.RectF
-import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -18,17 +17,18 @@ import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.view.PreviewView
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsquid.convertercamera.R
-import com.devsquid.convertercamera.business.MLKitTextScanner
-import com.devsquid.convertercamera.business.PriceConverter
-import com.devsquid.convertercamera.business.TextScanner
-import com.devsquid.convertercamera.business.TextScanner.ScannedTextData
-import com.devsquid.convertercamera.business.format
-import com.devsquid.convertercamera.business.isPossibleYenSignMisread
-import com.devsquid.convertercamera.ui.CurrencyListItemData
+import com.devsquid.convertercamera.domain.MLKitTextScanner
+import com.devsquid.convertercamera.domain.PriceConverter
+import com.devsquid.convertercamera.domain.TextScanner
+import com.devsquid.convertercamera.domain.TextScanner.ScannedTextData
+import com.devsquid.convertercamera.domain.format
+import com.devsquid.convertercamera.domain.isPossibleYenSignMisread
+import com.devsquid.convertercamera.ui.camera.CameraViewModel.Companion.MAX_GALLERY_IMAGE_SIDE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -533,17 +532,6 @@ class CameraViewModel(
         // Rebinding resets the torch; restore the user's choice.
         if (_torchEnabled.value) camera.enableTorch(true)
     }
-
-    /**
-     * The currency pair currently selected for conversion.
-     *
-     * @property fromCurrency The currency prices are read in (the source currency).
-     * @property toCurrencyData The currency prices are converted into (the target currency).
-     */
-    data class CurrencyConverterState(
-        val fromCurrency: CurrencyListItemData = CurrencyListItemData(),
-        val toCurrencyData: CurrencyListItemData = CurrencyListItemData()
-    )
 
     companion object {
         private const val TAG = "CameraViewModel"

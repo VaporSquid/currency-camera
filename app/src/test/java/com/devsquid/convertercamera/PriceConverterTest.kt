@@ -1,8 +1,9 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.business.PriceConverter
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.domain.CurrencyRate
+import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.domain.PriceConverter
+import com.devsquid.convertercamera.model.CurrencyDataState
+import com.devsquid.convertercamera.model.CurrencyRate
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +25,8 @@ class PriceConverterTest {
 
     @Test
     fun testFromAndToIsoCode() {
-        val stateFlow = MutableStateFlow<SessionRepository.CurrencyDataState?>(
-            SessionRepository.CurrencyDataState(
+        val stateFlow = MutableStateFlow<CurrencyDataState?>(
+            CurrencyDataState(
                 fromCurrencyData = CurrencyRate("USD", "US Dollar", "$", BigDecimal.ONE, 2),
                 toCurrencyData = CurrencyRate("EUR", "Euro", "€", BigDecimal("0.85"), 2)
             )

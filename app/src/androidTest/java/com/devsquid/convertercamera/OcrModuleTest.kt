@@ -50,7 +50,7 @@ class OcrModuleTest {
 
     @Test
     fun testScannersResolution() {
-        val mlKitScanner = get().get<com.devsquid.convertercamera.business.MLKitTextScanner>()
+        val mlKitScanner = get().get<com.devsquid.convertercamera.domain.MLKitTextScanner>()
         assertNotNull(mlKitScanner)
         mlKitScanner.close()
     }

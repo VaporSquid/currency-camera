@@ -1,7 +1,7 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.database.SessionRepository.CurrencyDataState
-import com.devsquid.convertercamera.domain.CurrencyRate
+import com.devsquid.convertercamera.model.CurrencyDataState
+import com.devsquid.convertercamera.model.CurrencyRate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

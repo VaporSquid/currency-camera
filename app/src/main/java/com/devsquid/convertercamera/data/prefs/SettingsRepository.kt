@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.database
+package com.devsquid.convertercamera.data.prefs
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences

@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.database
+package com.devsquid.convertercamera.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey

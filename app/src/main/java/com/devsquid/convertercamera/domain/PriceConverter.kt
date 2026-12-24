@@ -1,6 +1,6 @@
-package com.devsquid.convertercamera.business
+package com.devsquid.convertercamera.domain
 
-import com.devsquid.convertercamera.database.SessionRepository
+import com.devsquid.convertercamera.data.prefs.SessionRepository
 import java.math.BigDecimal
 
 /** Converts amounts between the selected currencies at the current rate. */

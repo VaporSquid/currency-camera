@@ -1,6 +1,6 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.business.isPossibleYenSignMisread
+import com.devsquid.convertercamera.domain.isPossibleYenSignMisread
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

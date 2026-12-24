@@ -1,6 +1,6 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.business.format
+import com.devsquid.convertercamera.domain.format
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

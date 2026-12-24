@@ -1,10 +1,10 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.business.PriceConverter
-import com.devsquid.convertercamera.business.TextParser
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.database.SessionRepository.CurrencyDataState
-import com.devsquid.convertercamera.domain.CurrencyRate
+import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.domain.PriceConverter
+import com.devsquid.convertercamera.domain.TextParser
+import com.devsquid.convertercamera.model.CurrencyDataState
+import com.devsquid.convertercamera.model.CurrencyRate
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.Side
 import io.mockk.every

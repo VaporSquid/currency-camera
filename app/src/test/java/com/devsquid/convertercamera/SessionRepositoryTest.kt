@@ -4,9 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import com.devsquid.convertercamera.database.SessionRepository
-import com.devsquid.convertercamera.domain.CurrencyRate
-import com.devsquid.convertercamera.domain.CurrencyRepository
+import com.devsquid.convertercamera.data.CurrencyRepository
+import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.model.CurrencyRate
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope

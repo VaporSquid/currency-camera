@@ -1,6 +1,6 @@
 package com.devsquid.convertercamera
 
-import com.devsquid.convertercamera.remote.ApiInterface
+import com.devsquid.convertercamera.data.remote.ApiInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

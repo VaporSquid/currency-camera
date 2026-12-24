@@ -1,4 +1,4 @@
-package com.devsquid.convertercamera.domain
+package com.devsquid.convertercamera.model
 
 import java.math.BigDecimal
 

@@ -3,7 +3,7 @@ package com.devsquid.convertercamera.service
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.devsquid.convertercamera.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
 import org.koin.java.KoinJavaComponent.inject
 
 /**
