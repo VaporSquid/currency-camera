@@ -33,7 +33,6 @@ class OcrModuleTest {
 
     @Test
     fun testTextRecognizerFactoryLifecycleAndRecreation() {
-        // Get first TextRecognizer instance
         val recognizer1 = get().get<TextRecognizer>()
         assertNotNull(recognizer1)
 
@@ -44,10 +43,8 @@ class OcrModuleTest {
         val recognizer2 = get().get<TextRecognizer>()
         assertNotNull(recognizer2)
 
-        // Verify that a new distinct instance was created factory behavior
         assertNotSame(recognizer1, recognizer2)
 
-        // Clean up second instance
         recognizer2.close()
     }
 

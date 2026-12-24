@@ -24,7 +24,6 @@ class TextParser {
         val head = parts.dropLast(1)
         val last = parts.last()
 
-        // Multiple separators
         if (parts.size > 2) {
             return when {
                 last.length == 3 && validGrouping(parts) ->
@@ -37,7 +36,6 @@ class TextParser {
             }
         }
 
-        // Single separator
         val h = head[0]
         if (last.length != 3) return ParsedAmount(BigDecimal("$h.$last"), Status.OK)
 
@@ -73,7 +71,7 @@ class TextParser {
             try {
                 Currency.getInstance(code).defaultFractionDigits.takeIf { it >= 0 } ?: 2
             } catch (e: IllegalArgumentException) {
-                2 // unknown code; pick a default or fail, depending on your needs
+                2
             }
 
     }

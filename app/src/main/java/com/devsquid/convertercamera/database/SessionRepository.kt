@@ -54,7 +54,7 @@ class SessionRepository(
 
     val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-    /** ISO codes of the most recently selected currencies, most recent first (at most 10). */
+    /** ISO codes of the most recently selected currencies, most recent first. */
     val recentCurrencies: Flow<List<String>> = context.dataStore.data
         .map { it[RECENT_CURRENCIES].toIsoCodeList() }
         .distinctUntilChanged()
@@ -81,9 +81,11 @@ class SessionRepository(
         .distinctUntilChanged()
 
     /** Saves the user's theme choice (see [darkMode]). */
-    fun setDarkMode(dark: Boolean) {
+    fun setDarkMode(dark: Boolean?) {
         appScope.launch {
-            context.dataStore.edit { it[DARK_MODE] = dark }
+            context.dataStore.edit {
+                if (dark == null) it.remove(DARK_MODE) else it[DARK_MODE] = dark
+            }
         }
     }
 

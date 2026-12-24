@@ -59,11 +59,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.CalculatorRow
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.Side
 import com.devsquid.convertercamera.ui.theme.Dimens
+import com.devsquid.convertercamera.ui.theme.PreviewTheme
+import com.devsquid.convertercamera.ui.theme.ScreenPreviews
+import com.devsquid.convertercamera.ui.theme.ThemePreviews
 import org.koin.androidx.compose.koinViewModel
 
 private const val SYMBOL_ALPHA = 0.6f
@@ -87,38 +90,36 @@ private val StripLeadingZeros = InputTransformation {
 fun CalculatorRoute(
     fromSymbol: String,
     toSymbol: String,
-    /** Full name of the source currency, e.g. "Japanese Yen", shown above its column. */
     fromName: String,
-    /** Full name of the target currency, shown above its column. */
     toName: String,
-    /** ISO code of the source currency, e.g. "JPY", shown in its column's total label. */
     fromIsoCode: String,
-    /** ISO code of the target currency, shown in its column's total label. */
     toIsoCode: String,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     viewModel: CalculatorViewModel = koinViewModel(),
 ) {
-    val rows by viewModel.rows.collectAsStateWithLifecycle()
-    val totals by viewModel.totals.collectAsStateWithLifecycle()
-    CalculatorContent(
-        rows = rows,
-        totals = totals,
-        fromSymbol = fromSymbol,
-        toSymbol = toSymbol,
-        fromName = fromName,
-        toName = toName,
-        fromIsoCode = fromIsoCode,
-        toIsoCode = toIsoCode,
-        contentPadding = contentPadding,
-        onFromAmountChanged = viewModel::onFromAmountChanged,
-        onToAmountChanged = viewModel::onToAmountChanged,
-        onNewRow = viewModel::insertRowAfter,
-        onDeleteRow = viewModel::deleteRow,
-        onClearAll = viewModel::clearAll,
-        onClearRow = viewModel::clearRow,
-        modifier = modifier,
-    )
+    with (viewModel) {
+        val rows by rows.collectAsStateWithLifecycle()
+        val totals by totals.collectAsStateWithLifecycle()
+        CalculatorContent(
+            rows = rows,
+            totals = totals,
+            fromSymbol = fromSymbol,
+            toSymbol = toSymbol,
+            fromName = fromName,
+            toName = toName,
+            fromIsoCode = fromIsoCode,
+            toIsoCode = toIsoCode,
+            contentPadding = contentPadding,
+            onFromAmountChanged = ::onFromAmountChanged,
+            onToAmountChanged = ::onToAmountChanged,
+            onNewRow = ::insertRowAfter,
+            onDeleteRow = ::deleteRow,
+            onClearAll = ::clearAll,
+            onClearRow = ::clearRow,
+            modifier = modifier,
+        )
+    }
 }
 
 /** A field the UI should move focus to once it has been composed. */
@@ -140,7 +141,6 @@ fun CalculatorContent(
     onNewRow: (Long, Side) -> Long?,
     onDeleteRow: (Long) -> Long?,
     onClearAll: () -> Long,
-    /** Clear: empties both amounts of the given row. */
     onClearRow: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -214,7 +214,6 @@ fun CalculatorContent(
                     )
                 }
         ) {
-            // Column headers stay in place while the rows scroll.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,16 +266,13 @@ fun CalculatorContent(
     }
 }
 
-/** The scrolling list of from/to amount rows. */
 @Composable
 private fun AmountRows(
     rows: List<CalculatorRow>,
     listState: LazyListState,
     fromSymbol: String,
     toSymbol: String,
-    /** The row holding the cursor, drawn bold. */
     selectedRowId: Long?,
-    /** Field to focus once its row is composed; [onFocusConsumed] is called after focusing it. */
     pendingFocus: FocusTarget?,
     onFocusConsumed: () -> Unit,
     onFieldFocused: (FocusTarget, TextFieldState) -> Unit,
@@ -426,12 +422,10 @@ private fun ColumnHeader(name: String, modifier: Modifier = Modifier) {
 private fun AmountField(
     value: String,
     symbol: String,
-    /** Bold amount text (for the selected row). The currency symbol is always regular. */
     bold: Boolean,
     onValueChange: (String) -> Unit,
     onEnter: () -> Unit,
     onBackspaceWhenEmpty: () -> Unit,
-    /** Called with the field's state when it gains focus. */
     onFocused: (TextFieldState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -452,7 +446,6 @@ private fun AmountField(
     LaunchedEffect(value) {
         if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
     }
-    // Report user edits.
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect { text ->
             if (text != currentValue) currentOnValueChange(text)
@@ -479,7 +472,6 @@ private fun AmountField(
                 else -> false
             }
         },
-        // Wrap long amounts onto extra lines instead of scrolling horizontally.
         lineLimits = TextFieldLineLimits.MultiLine(),
         textStyle = amountStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -511,27 +503,90 @@ private fun AmountField(
     )
 }
 
-@Preview(showBackground = true)
+@Composable
+private fun PreviewCalculatorContent(rows: List<CalculatorRow>, totals: Totals) {
+    PreviewTheme {
+        CalculatorContent(
+            rows = rows,
+            totals = totals,
+            fromSymbol = "¥",
+            toSymbol = "$",
+            fromName = "Japanese Yen",
+            toName = "US Dollar",
+            fromIsoCode = "JPY",
+            toIsoCode = "USD",
+            contentPadding = PaddingValues(),
+            onFromAmountChanged = { _, _ -> },
+            onToAmountChanged = { _, _ -> },
+            onNewRow = { id, _ -> id + 1 },
+            onDeleteRow = { null },
+            onClearAll = { 0 },
+            onClearRow = {},
+        )
+    }
+}
+
+@ScreenPreviews
 @Composable
 private fun CalculatorContentPreview() {
-    CalculatorContent(
-        totals = Totals(from = "1500", to = "10.05"),
-        fromIsoCode = "JPY",
-        toIsoCode = "USD",
+    PreviewCalculatorContent(
         rows = listOf(
-            CalculatorRow(id = 0, fromText = "1500", toText = "10.05"),
-            CalculatorRow(id = 1),
+            CalculatorRow(id = 0, fromText = "1500", toText = "10.05", lastEdited = Side.FROM),
+            CalculatorRow(id = 1, fromText = "2980", toText = "19.97", lastEdited = Side.FROM),
+            CalculatorRow(id = 2, fromText = "74.52", toText = "0.5", lastEdited = Side.TO),
+            CalculatorRow(id = 3),
         ),
-        fromSymbol = "¥",
-        toSymbol = "$",
-        fromName = "Japanese Yen",
-        toName = "US Dollar",
-        contentPadding = PaddingValues(),
-        onFromAmountChanged = { _, _ -> },
-        onToAmountChanged = { _, _ -> },
-        onNewRow = { id, _ -> id + 1 },
-        onDeleteRow = { null },
-        onClearAll = { 0 },
-        onClearRow = {},
+        totals = Totals(from = "4554.52", to = "30.52"),
     )
+}
+
+@ScreenPreviews
+@Composable
+private fun CalculatorContentEmptyPreview() {
+    PreviewCalculatorContent(rows = listOf(CalculatorRow(id = 0)), totals = Totals("0", "0"))
+}
+
+@ThemePreviews
+@Composable
+private fun AmountFieldStatesPreview() {
+    PreviewTheme {
+        Column(Modifier.width(180.dp).padding(Dimens.paddingMedium)) {
+            listOf(
+                "" to false,
+                "1500" to false,
+                "1500" to true,
+                "123456789012.3456" to false,
+            ).forEach { [value, bold] ->
+                AmountField(
+                    value = value,
+                    symbol = "¥",
+                    bold = bold,
+                    onValueChange = {},
+                    onEnter = {},
+                    onBackspaceWhenEmpty = {},
+                    onFocused = {},
+                )
+            }
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun ColumnTotalPreview() {
+    PreviewTheme {
+        Row(
+            modifier = Modifier.padding(Dimens.paddingExtraLarge),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.paddingExtraLarge)
+        ) {
+            Column(Modifier.weight(1f)) {
+                ColumnHeader("Japanese Yen")
+                ColumnTotal("JPY", "¥", "4554.52")
+            }
+            Column(Modifier.weight(1f)) {
+                ColumnHeader("US Dollar")
+                ColumnTotal("USD", "$", "30.52")
+            }
+        }
+    }
 }

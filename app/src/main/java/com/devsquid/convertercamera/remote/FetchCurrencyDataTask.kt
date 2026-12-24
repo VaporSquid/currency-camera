@@ -2,6 +2,8 @@ package com.devsquid.convertercamera.remote
 
 import com.devsquid.convertercamera.domain.CurrencyRate
 import com.devsquid.convertercamera.domain.CurrencyRepository
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,9 +16,7 @@ import kotlinx.coroutines.launch
 import java.util.Currency
 import java.util.Date
 
-/**
- * Task for fetching
- */
+/** Fetches the currencies and their rates from the remote API and stores them. */
 class FetchCurrencyDataTask(
     private val currencyRepository: CurrencyRepository,
     private val apiInterface: ApiInterface
@@ -25,6 +25,14 @@ class FetchCurrencyDataTask(
 
     /** True while a fetch from the remote API is in progress. */
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _lastFetchFailed = MutableStateFlow(false)
+
+    /**
+     * True if the most recent fetch couldn't get data (no connection, API error or bad response).
+     * Stays as it is while a new fetch is running, and is reset when one succeeds.
+     */
+    val lastFetchFailed: StateFlow<Boolean> = _lastFetchFailed.asStateFlow()
 
     private val coroutineExceptionHandler = CoroutineExceptionHandler{_, throwable ->
         throwable.printStackTrace()
@@ -36,7 +44,16 @@ class FetchCurrencyDataTask(
         if (!_isRefreshing.compareAndSet(expect = false, update = true)) return
         scope.launch {
             try {
-                fetchAndStore()
+                val succeeded = try {
+                    fetchAndStore()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // e.g. no network: OkHttp throws rather than returning an error response.
+                    Log.e(TAG, "Fetching currency data failed", e)
+                    false
+                }
+                _lastFetchFailed.value = !succeeded
             } finally {
                 // Reset even if the request throws, so later refreshes aren't blocked.
                 _isRefreshing.value = false
@@ -103,5 +120,9 @@ class FetchCurrencyDataTask(
             "jpy" -> 0
             else -> 2
         }
+    }
+
+    companion object {
+        private const val TAG = "FetchCurrencyDataTask"
     }
 }

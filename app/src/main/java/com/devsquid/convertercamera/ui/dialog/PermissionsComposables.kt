@@ -72,7 +72,6 @@ fun SettingsDialog(
         text = { Text("Enable camera access in Settings to continue.") },
         confirmButton = {
             TextButton(onClick = {
-                // Send to app settings
                 context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                         data = Uri.fromParts("package", context.packageName, null)

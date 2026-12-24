@@ -5,7 +5,6 @@ import android.content.Context
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -32,24 +30,24 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,21 +56,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,9 +93,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
@@ -115,6 +114,9 @@ import com.devsquid.convertercamera.ui.dialog.PermissionStatus
 import com.devsquid.convertercamera.ui.dialog.rememberPermissionState
 import com.devsquid.convertercamera.ui.theme.DarkGray
 import com.devsquid.convertercamera.ui.theme.Dimens
+import com.devsquid.convertercamera.ui.theme.PreviewTheme
+import com.devsquid.convertercamera.ui.theme.ScreenPreviews
+import com.devsquid.convertercamera.ui.theme.ThemePreviews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -123,13 +125,10 @@ import java.util.Date
 private const val FULL_TURN = 360f
 private const val REFRESH_SPIN_MILLIS = 800
 private const val TOP_SCRIM_ALPHA = 0.5f
-/** The vignette is this many times taller than the top bar. */
 private const val TOP_SCRIM_HEIGHT_FACTOR = 2
 private const val NAV_SELECTED_ALPHA = 0.16f
 private const val NAV_UNSELECTED_ALPHA = 0.6f
-private const val CAMERA_CONTROLS_BACKGROUND_ALPHA = 0.8f
-/** Width of a Material icon button; the top bar reserves this much on each side. */
-private val ICON_SLOT_WIDTH = 48.dp
+internal const val CAMERA_CONTROLS_BACKGROUND_ALPHA = 0.8f
 
 @Composable
 fun AppFrame(
@@ -141,9 +140,6 @@ fun AppFrame(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    // True while the camera shows a captured or picked image rather than the live viewfinder.
-    var viewingImage by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
     with(appFrameViewModel) {
@@ -152,10 +148,11 @@ fun AppFrame(
         val lastUpdated by lastUpdated.collectAsStateWithLifecycle()
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
         val darkModeChoice by darkMode.collectAsStateWithLifecycle()
+        val currencyDataUnavailable by currencyDataUnavailable.collectAsStateWithLifecycle()
         val isDarkTheme = darkModeChoice ?: isSystemInDarkTheme()
         val isCalculator = contentState == ContentState.CALCULATOR
-
         val activity = LocalActivity.current
+
         DisposableEffect(isCalculator, isDarkTheme, activity) {
             val window = activity?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -164,47 +161,32 @@ fun AppFrame(
                 controller?.isAppearanceLightStatusBars = !isDarkTheme
             }
         }
-        val navigateTo: (ContentState) -> Unit = { destination ->
-            if (destination != contentState) {
-                keyboard?.hide()
-                setContentState(destination)
-            }
-        }
-        val navigationBar: @Composable () -> Unit = {
-            AppNavigationBar(selected = contentState, onSelect = navigateTo)
-        }
-        val conversionBar: @Composable () -> Unit = {
-            ConversionBar(
-                onNavigateToSelectorRoute = onNavigateToSelectorRoute,
-                fromCurrencyData = currencyConverterState.fromCurrency,
-                toCurrencyData = currencyConverterState.toCurrencyData,
-                onSwapCurrencies = ::swapCurrencies
-            )
-        }
         AppFrame(
             snackbarHostState = snackbarHostState,
             topBar = {
                 AppBar(
-                    title = { conversionBar() },
-                    textColor =
-                        if (contentState == ContentState.CAMERA) Color.White
-                        else MaterialTheme.colorScheme.onBackground,
-                    navigationIcon = {
-                        if (!isCalculator && viewingImage) {
-                            IconButton(onClick = { backDispatcher?.onBackPressed() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.back)
-                                )
-                            }
-                        }
-                    },
-                ) {
-                    SettingsButton(onClick = { showSettings = true })
-                }
+                    modifier = Modifier.padding(horizontal = Dimens.paddingExtraLarge),
+                    title = {
+                    ConversionBar(
+                        onNavigateToSelectorRoute = onNavigateToSelectorRoute,
+                        fromCurrencyData = currencyConverterState.fromCurrency,
+                        toCurrencyData = currencyConverterState.toCurrencyData,
+                        onSwapCurrencies = ::swapCurrencies
+                    )
+                })
             },
             bottomBar = {
-                navigationBar()
+                AppNavigationBar(
+                    selected = contentState,
+                    onSelect = { destination ->
+                        if (destination != contentState) {
+                            keyboard?.hide()
+                            setContentState(destination)
+                        }
+                    },
+                    settingsOpen = showSettings,
+                    onSettingsClick = { showSettings = true }
+                )
             }
         ) { contentPadding ->
             when (contentState) {
@@ -237,48 +219,72 @@ fun AppFrame(
                         snackbarHostState = snackbarHostState,
                         coroutineScope = scope,
                         onBack = returnToCalculator,
-                        onClose = returnToCalculator,
-                        onViewingImageChange = { viewingImage = it }
+                        onClose = returnToCalculator
                     )
                 }
             }
         }
         if (showSettings) {
             SettingsSheet(
-                dark = isDarkTheme,
-                onDarkChange = ::setDarkMode,
+                darkMode = darkModeChoice,
+                onDarkModeChange = ::setDarkMode,
                 lastUpdated = lastUpdated,
                 isRefreshing = isRefreshing,
                 onRefresh = ::refreshCurrencyData,
                 onDismiss = { showSettings = false }
             )
         }
-    }
-}
-
-/** Top bar button (Tune icon) that opens the [SettingsSheet]. */
-@Composable
-fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
-        Icon(
-            imageVector = Icons.Filled.Tune,
-            contentDescription = stringResource(R.string.settings)
-        )
+        if (currencyDataUnavailable) {
+            CurrencyDataErrorDialog(
+                retrying = isRefreshing,
+                onRetry = ::refreshCurrencyData,
+                onClose = onClose
+            )
+        }
     }
 }
 
 /**
- * Modal bottom sheet with the dark mode switch and the currency data refresh.
+ * Shown when there's no currency data and it couldn't be downloaded. It can't be dismissed: the
+ * only ways out are a successful [onRetry] (which removes the dialog) or [onClose].
  *
- * @param dark Whether dark mode is currently shown.
- * @param onDarkChange Called with true to switch to dark mode, false for light mode.
+ * @param retrying True while a retry is running; the retry button is disabled meanwhile.
+ */
+@Composable
+fun CurrencyDataErrorDialog(
+    retrying: Boolean,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        icon = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
+        title = { Text(stringResource(R.string.currency_data_error_title)) },
+        text = { Text(stringResource(R.string.currency_data_error_message)) },
+        confirmButton = {
+            TextButton(onClick = onRetry, enabled = !retrying) {
+                Text(stringResource(if (retrying) R.string.retrying else R.string.retry))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.close_app)) }
+        }
+    )
+}
+
+/**
+ * Modal bottom sheet with the theme choice and the currency data refresh.
+ *
+ * @param darkMode The theme choice: true for dark, false for light, null to follow the system.
+ * @param onDarkModeChange Called with the newly chosen theme, in the same form as [darkMode].
  * @param onDismiss Called when the sheet is swiped away or the scrim is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
+    darkMode: Boolean?,
+    onDarkModeChange: (Boolean?) -> Unit,
     lastUpdated: Date?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -289,8 +295,8 @@ fun SettingsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         SettingsContent(
-            dark = dark,
-            onDarkChange = onDarkChange,
+            darkMode = darkMode,
+            onDarkModeChange = onDarkModeChange,
             lastUpdated = lastUpdated,
             isRefreshing = isRefreshing,
             onRefresh = onRefresh
@@ -300,8 +306,8 @@ fun SettingsSheet(
 
 @Composable
 private fun SettingsContent(
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
+    darkMode: Boolean?,
+    onDarkModeChange: (Boolean?) -> Unit,
     lastUpdated: Date?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -315,58 +321,40 @@ private fun SettingsContent(
             headlineContent = { Text(stringResource(R.string.dark_mode)) },
             leadingContent = {
                 Icon(
-                    imageVector = if (dark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                    imageVector = when (darkMode) {
+                        null -> Icons.Filled.BrightnessAuto
+                        true -> Icons.Filled.DarkMode
+                        false -> Icons.Filled.LightMode
+                    },
                     contentDescription = null
                 )
             },
-            trailingContent = { Switch(checked = dark, onCheckedChange = null) },
+            supportingContent = {
+                ThemeSelector(
+                    darkMode = darkMode,
+                    onDarkModeChange = onDarkModeChange,
+                    modifier = Modifier.padding(top = Dimens.paddingMedium)
+                )
+            },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.toggleable(
-                value = dark,
-                role = Role.Switch,
-                onValueChange = onDarkChange
-            )
         )
         RefreshRow(lastUpdated = lastUpdated, isRefreshing = isRefreshing, onRefresh = onRefresh)
     }
 }
 
-/**
- * Top bar below the status bar: an optional [navigationIcon] on the left, [title] filling the
- * middle (the conversion bar in the app) and [actions] on the right. The icons use [textColor]
- * as their content color. Both sides reserve at least one icon button's width, so the title
- * stays centered when there's no navigation icon.
- */
+/** Top bar below the status bar, with [title] (the conversion bar in the app) filling its width. */
 @Composable
 fun AppBar(
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    textColor: Color = MaterialTheme.colorScheme.onBackground,
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = Dimens.paddingMedium, vertical = Dimens.paddingLarge),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = Dimens.paddingMedium, vertical = Dimens.paddingLarge)
     ) {
-        CompositionLocalProvider(LocalContentColor provides textColor) {
-            Box(Modifier.widthIn(min = ICON_SLOT_WIDTH), contentAlignment = Alignment.Center) {
-                navigationIcon()
-            }
-        }
-        // Outside the provider: the title draws its own background, so keeps its own colors.
-        Box(Modifier.weight(1f)) { title() }
-        CompositionLocalProvider(LocalContentColor provides textColor) {
-            Row(
-                modifier = Modifier.widthIn(min = ICON_SLOT_WIDTH),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions
-            )
-        }
+        title()
     }
 }
 
@@ -374,15 +362,12 @@ fun AppBar(
 fun CaptureRoute(
     topBarHeight: Dp,
     modifier: Modifier = Modifier,
-    /** False hides (fades out) the camera buttons, e.g. while the conversion bar is pulled. */
     controlsVisible: Boolean = true,
     viewModel: CameraViewModel = koinViewModel(),
     snackbarHostState: SnackbarHostState,
     coroutineScope: CoroutineScope,
     onBack: () -> Unit,
     onClose: () -> Unit,
-    /** Called with true while an image is shown instead of the viewfinder, false otherwise. */
-    onViewingImageChange: (Boolean) -> Unit = {},
 ) {
     val [status, requestPermission] = rememberPermissionState(Manifest.permission.CAMERA)
     when (status) {
@@ -393,9 +378,6 @@ fun CaptureRoute(
             }
             with(viewModel) {
                 val state by captureUiState.collectAsStateWithLifecycle()
-                val viewingImage = state is CaptureUiState.Viewer
-                LaunchedEffect(viewingImage) { onViewingImageChange(viewingImage) }
-                DisposableEffect(Unit) { onDispose { onViewingImageChange(false) } }
                 val hasFlashUnit by hasFlashUnit.collectAsStateWithLifecycle()
                 val torchEnabled by torchEnabled.collectAsStateWithLifecycle()
                 val contentResolver = LocalContext.current.contentResolver
@@ -434,7 +416,9 @@ fun CaptureRoute(
                             overlays = viewerState.overlays,
                             snackbarHostState = snackbarHostState,
                             setOverlayHidden = ::setOverlayHidden,
-                            processing = viewerState.processing
+                            processing = viewerState.processing,
+                            topInset = topBarHeight,
+                            onClose = ::clearCapturedImage
                         )
                     }
                     // Vignette behind the top bar so its title and buttons stay readable over the feed.
@@ -496,8 +480,7 @@ fun CaptureRoute(
 @Composable
 fun AppFrame(
     topBar: @Composable () -> Unit = {},
-    bottomBar: @Composable ColumnScope.() -> Unit = {},
-    bottomBarAboveKeyboard: Boolean = false,
+    bottomBar: @Composable () -> Unit = {},
     actionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     content: @Composable BoxScope.(contentPadding: PaddingValues) -> Unit
@@ -507,7 +490,6 @@ fun AppFrame(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                // Always dark, regardless of the system light/dark theme.
                 Snackbar(
                     snackbarData = data,
                     containerColor = DarkGray,
@@ -538,9 +520,7 @@ fun AppFrame(
             }
         },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                bottomBar()
-            }
+            bottomBar()
         },
     )
 }
@@ -548,20 +528,23 @@ fun AppFrame(
 /**
  * Bottom navigation between the calculator and the camera, drawn straight on the screen's
  * background. The selected destination sits in a pill-shaped highlight. Pads itself above the
- * system navigation bar.
+ * system navigation bar. The last item opens the settings sheet rather than switching screens;
+ * it's highlighted while [settingsOpen].
  */
 @Composable
 fun AppNavigationBar(
     selected: ContentState,
     onSelect: (ContentState) -> Unit,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    settingsOpen: Boolean = false,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .selectableGroup()
-            .padding(horizontal = Dimens.paddingLarge, vertical = Dimens.paddingMedium),
+            .padding(horizontal = Dimens.paddingLarge, vertical = Dimens.paddingLarge),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavigationPill(
@@ -578,12 +561,21 @@ fun AppNavigationBar(
             onClick = { onSelect(ContentState.CALCULATOR) },
             modifier = Modifier.weight(1f)
         )
+        NavigationPill(
+            icon = Icons.Outlined.Settings,
+            label = stringResource(R.string.settings),
+            selected = settingsOpen,
+            onClick = onSettingsClick,
+            role = Role.Button,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 /**
- * One [AppNavigationBar] destination: icon above a small label. When selected, the icon sits in
- * a pill highlight. The whole item is tappable; the press ripple shows on the icon's pill.
+ * One [AppNavigationBar] item: icon above a small label. When selected, the icon sits in a pill
+ * highlight. The whole item is tappable; the press ripple shows on the icon's pill. A [Role.Tab]
+ * item is a selectable destination; any other role is a plain clickable action.
  */
 @Composable
 private fun NavigationPill(
@@ -592,6 +584,7 @@ private fun NavigationPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    role: Role = Role.Tab,
 ) {
     val highlight by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.onBackground.copy(alpha = NAV_SELECTED_ALPHA)
@@ -605,12 +598,23 @@ private fun NavigationPill(
     )
     val interactionSource = remember { MutableInteractionSource() }
     Column(
-        modifier = modifier.selectable(
-            selected = selected,
-            interactionSource = interactionSource,
-            indication = null,
-            role = Role.Tab,
-            onClick = onClick
+        modifier = modifier.then(
+            if (role == Role.Tab) {
+                Modifier.selectable(
+                    selected = selected,
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = role,
+                    onClick = onClick
+                )
+            } else {
+                Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = role,
+                    onClick = onClick
+                )
+            }
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.paddingSmall)
@@ -631,6 +635,35 @@ private fun NavigationPill(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
+    }
+}
+
+private val ThemeOptions = listOf(
+    null to R.string.theme_auto,
+    true to R.string.theme_dark,
+    false to R.string.theme_light,
+)
+
+/**
+ * Segmented Auto / Dark / Light choice. Auto (null) follows the system theme.
+ *
+ * @param darkMode The selected option: true for dark, false for light, null for auto.
+ */
+@Composable
+private fun ThemeSelector(
+    darkMode: Boolean?,
+    onDarkModeChange: (Boolean?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        ThemeOptions.forEachIndexed { index, [option, label] ->
+            SegmentedButton(
+                selected = darkMode == option,
+                onClick = { onDarkModeChange(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeOptions.size),
+                label = { Text(stringResource(label)) }
+            )
+        }
     }
 }
 
@@ -702,7 +735,7 @@ fun OutlinedPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Dimens.paddingMedium),
     content: @Composable RowScope.() -> Unit,
 ) {
     OutlinedButton(
@@ -786,66 +819,119 @@ fun CurrencyButton(modifier: Modifier, onClick: () -> Unit, isoCode: String, sym
     }
 }
 
+private val PreviewFromCurrency = CurrencyListItemData("JPY", "Japanese Yen", "¥")
+private val PreviewToCurrency = CurrencyListItemData("USD", "US Dollar", "$")
 
-@Preview
 @Composable
-fun Preview() {
-    AppFrame(
-        topBar = {
-            AppBar(
-                title = {
-                    ConversionBar(
-                        fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
-                        toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
-                        onSwapCurrencies = {},
-                        onNavigateToSelectorRoute = {}
-                    )
-                },
-                textColor = Color.White,
-            ) {
-                SettingsButton(onClick = {})
+private fun PreviewAppFrame(contentState: ContentState) {
+    val isCamera = contentState == ContentState.CAMERA
+    PreviewTheme {
+        AppFrame(
+            topBar = {
+                AppBar(
+                    title = {
+                        ConversionBar(
+                            fromCurrencyData = PreviewFromCurrency,
+                            toCurrencyData = PreviewToCurrency,
+                            onSwapCurrencies = {},
+                            onNavigateToSelectorRoute = {}
+                        )
+                    }
+                )
+            },
+            bottomBar = {
+                AppNavigationBar(selected = contentState, onSelect = {}, onSettingsClick = {})
             }
-        },
-        content = {
-            Box(Modifier.background(Color.Gray).fillMaxSize())
-        },
-        bottomBar = {
-            AppNavigationBar(selected = ContentState.CAMERA, onSelect = {})
-        }
-    )
-}
-
-@Preview
-@Composable
-fun PreviewSettings() {
-    SettingsContent(
-        dark = false,
-        onDarkChange = {},
-        lastUpdated = Date(),
-        isRefreshing = false,
-        onRefresh = {}
-    )
-}
-
-@Preview
-@Composable
-fun PreviewDisplayImage() {
-    AppFrame(
-        topBar = {
-            AppBar(
-                title = {
-                    ConversionBar(
-                        fromCurrencyData = CurrencyListItemData("YEN", "Japanese Yen"),
-                        toCurrencyData = CurrencyListItemData("USD", "United States Dollar"),
-                        onSwapCurrencies = {},
-                        onNavigateToSelectorRoute = {}
-                    )
-                }
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(if (isCamera) Color.DarkGray else MaterialTheme.colorScheme.background)
             )
-        },
-        content = {},
-        bottomBar = {
-            AppNavigationBar(selected = ContentState.CALCULATOR, onSelect = {})
         }
-    )
+    }
+}
+
+@ScreenPreviews
+@Composable
+private fun AppFrameCameraPreview() {
+    PreviewAppFrame(contentState = ContentState.CAMERA)
+}
+
+@ScreenPreviews
+@Composable
+private fun AppFrameCalculatorPreview() {
+    PreviewAppFrame(contentState = ContentState.CALCULATOR)
+}
+
+@ThemePreviews
+@Composable
+private fun SettingsContentPreview() {
+    PreviewTheme {
+        SettingsContent(
+            darkMode = null,
+            onDarkModeChange = {},
+            lastUpdated = Date(),
+            isRefreshing = false,
+            onRefresh = {}
+        )
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun RefreshRowStatesPreview() {
+    PreviewTheme {
+        Column {
+            RefreshRow(lastUpdated = Date(), isRefreshing = false, onRefresh = {})
+            RefreshRow(
+                lastUpdated = Date(System.currentTimeMillis() - 3 * DateUtils.DAY_IN_MILLIS),
+                isRefreshing = false,
+                onRefresh = {}
+            )
+            RefreshRow(lastUpdated = null, isRefreshing = false, onRefresh = {})
+            RefreshRow(lastUpdated = Date(), isRefreshing = true, onRefresh = {})
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun AppNavigationBarPreview() {
+    PreviewTheme {
+        Column {
+            AppNavigationBar(selected = ContentState.CAMERA, onSelect = {}, onSettingsClick = {})
+            AppNavigationBar(selected = ContentState.CALCULATOR, onSelect = {}, onSettingsClick = {})
+            AppNavigationBar(
+                selected = ContentState.CALCULATOR,
+                onSelect = {},
+                onSettingsClick = {},
+                settingsOpen = true
+            )
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun ConversionBarPreview() {
+    PreviewTheme {
+        Column(
+            modifier = Modifier.padding(Dimens.paddingMedium),
+            verticalArrangement = Arrangement.spacedBy(Dimens.paddingMedium)
+        ) {
+            ConversionBar(
+                fromCurrencyData = PreviewFromCurrency,
+                toCurrencyData = PreviewToCurrency,
+                onSwapCurrencies = {},
+                onNavigateToSelectorRoute = {}
+            )
+            ConversionBar(
+                fromCurrencyData = CurrencyListItemData("STD", "Sao Tome and Principe Dobra", "Db"),
+                toCurrencyData = CurrencyListItemData("CHF", "Swiss Franc", "CHF"),
+                onSwapCurrencies = {},
+                onNavigateToSelectorRoute = {}
+            )
+        }
+    }
 }

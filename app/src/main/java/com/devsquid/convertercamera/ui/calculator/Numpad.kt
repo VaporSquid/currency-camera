@@ -29,17 +29,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.theme.Dimens
+import com.devsquid.convertercamera.ui.theme.PreviewTheme
+import com.devsquid.convertercamera.ui.theme.ThemePreviews
 import java.text.DecimalFormatSymbols
 
-/** Visible height of one key. */
 private val KEY_HEIGHT = 52.dp
 /** Visible space between keys. Touches in it still go to the nearest key. */
 private val KEY_GAP = Dimens.spacingLarge
@@ -98,8 +98,6 @@ fun Numpad(
         listOf("00", "0", decimalSeparator.toString()),
     )
 
-    // No spacing between cells: each key draws itself inset by half the gap, but its touch area
-    // fills the whole cell, so a press in a gap goes to the nearest key.
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -218,8 +216,10 @@ private fun NumpadButton(
     }
 }
 
-@Preview(showBackground = true)
+@ThemePreviews
 @Composable
 private fun NumpadPreview() {
-    Numpad(onKey = {}, decimalSeparator = '.')
+    PreviewTheme {
+        Numpad(onKey = {}, decimalSeparator = '.')
+    }
 }

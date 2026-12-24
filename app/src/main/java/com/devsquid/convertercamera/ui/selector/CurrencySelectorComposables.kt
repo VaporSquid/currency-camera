@@ -34,7 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.R
@@ -42,6 +41,9 @@ import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.MODE_SET_CONVERT_CURRENCY
 import com.devsquid.convertercamera.ui.MODE_SET_ORIGINAL_CURRENCY
 import com.devsquid.convertercamera.ui.theme.Dimens
+import com.devsquid.convertercamera.ui.theme.PreviewTheme
+import com.devsquid.convertercamera.ui.theme.ScreenPreviews
+import com.devsquid.convertercamera.ui.theme.ThemePreviews
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -264,27 +266,74 @@ fun EmptyListView(modifier: Modifier) {
     }
 }
 
-@Preview
+private val PreviewCurrencies = listOf(
+    CurrencyListItemData(isoCode = "GBP", name = "British Pound Sterling"),
+    CurrencyListItemData(isoCode = "CAD", name = "Canadian Dollar"),
+    CurrencyListItemData(isoCode = "JPY", name = "Japanese Yen"),
+    CurrencyListItemData(isoCode = "INR", name = "Indian Rupee"),
+    CurrencyListItemData(isoCode = "USD", name = "US Dollar"),
+    CurrencyListItemData(isoCode = "STD", name = "Sao Tome and Principe Dobra (pre-2018)"),
+)
+
 @Composable
-fun PreviewRatesList() {
-    CurrencySelector(
-        currencies = listOf(
-            CurrencyListItemData(isoCode = "GBP", name = "British Pound Sterling"),
-            CurrencyListItemData(isoCode = "CAD", name = "Canadian Dollar"),
-            CurrencyListItemData(isoCode = "JPY", name = "Japanese Yen"),
-            CurrencyListItemData(isoCode = "INR", name = "Indian Rupee"),
-            CurrencyListItemData(isoCode = "USD", name = "US Dollar"),
-            CurrencyListItemData(isoCode = "STD", name = "Sao Tome and Principe Dobra (pre-2018)")
-        ),
-        recents = listOf(
-            CurrencyListItemData(isoCode = "JPY", name = "Japanese Yen"),
-            CurrencyListItemData(isoCode = "USD", name = "US Dollar"),
-        ),
-        selectedIsoCode = "JPY",
-        filterQuery = "",
-        mode = 0,
-        onFilter = { _: String ->  },
-        onSelect = { _: String -> },
-        onBack = {}
+private fun PreviewCurrencySelector(
+    currencies: List<CurrencyListItemData>,
+    recents: List<CurrencyListItemData> = emptyList(),
+    filterQuery: String = "",
+    mode: Int = MODE_SET_CONVERT_CURRENCY,
+) {
+    PreviewTheme {
+        CurrencySelector(
+            currencies = currencies,
+            recents = recents,
+            selectedIsoCode = "JPY",
+            filterQuery = filterQuery,
+            mode = mode,
+            onFilter = {},
+            onSelect = {},
+            onBack = {}
+        )
+    }
+}
+
+@ScreenPreviews
+@Composable
+private fun CurrencySelectorPreview() {
+    PreviewCurrencySelector(
+        currencies = PreviewCurrencies,
+        recents = PreviewCurrencies.filter { it.isoCode == "JPY" || it.isoCode == "USD" },
     )
+}
+
+@ScreenPreviews
+@Composable
+private fun CurrencySelectorFilteredPreview() {
+    PreviewCurrencySelector(
+        currencies = PreviewCurrencies.filter { it.name.contains("dollar", ignoreCase = true) },
+        filterQuery = "dollar",
+        mode = MODE_SET_ORIGINAL_CURRENCY,
+    )
+}
+
+@ScreenPreviews
+@Composable
+private fun CurrencySelectorEmptyPreview() {
+    PreviewCurrencySelector(currencies = emptyList(), filterQuery = "xyz")
+}
+
+@ThemePreviews
+@Composable
+private fun CurrencyListItemStatesPreview() {
+    PreviewTheme {
+        Column {
+            CurrencySectionHeader(stringResource(R.string.recents))
+            CurrencyListItem(currencyName = "Japanese Yen", isoCode = "JPY", highlight = true, onClick = {})
+            CurrencyListItem(currencyName = "US Dollar", isoCode = "USD", onClick = {})
+            CurrencyListItem(
+                currencyName = "Sao Tome and Principe Dobra (pre-2018)",
+                isoCode = "STD",
+                onClick = {}
+            )
+        }
+    }
 }

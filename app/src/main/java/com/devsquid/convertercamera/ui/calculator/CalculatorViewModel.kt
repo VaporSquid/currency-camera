@@ -130,7 +130,6 @@ class CalculatorViewModel(
         // Re-convert every row when the selected currencies or their rates change.
         viewModelScope.launch {
             priceConverter.sessionRepository.currencyDataState
-                // Also re-convert when the rate itself changes (e.g. after a refresh).
                 .map {
                     Triple(
                         it?.fromCurrencyData?.isoCode,

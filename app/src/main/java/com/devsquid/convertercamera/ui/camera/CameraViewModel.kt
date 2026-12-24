@@ -67,7 +67,6 @@ class CameraViewModel(
 
     private val _captureUiState = MutableStateFlow<CaptureUiState>(CaptureUiState.Camera())
 
-    /** The current camera or viewer state, including processing and error status. */
     val captureUiState: StateFlow<CaptureUiState> = _captureUiState
 
     private val _hasFlashUnit = MutableStateFlow(false)

@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -20,10 +23,10 @@ import java.util.Date
  * ViewModel for the app frame that hosts the camera and calculator content. Owns the selected
  * currency pair and which content is shown.
  *
- * @param sessionRepository Source of the selected currencies; also used to swap them.
  * @param viewModelScope Scope the currency observation runs in.
+ * @param priceConverter Source of the selected currencies; also used to swap them.
  * @param fetchCurrencyDataTask Refreshes currency data from the remote API.
- * @param currencyRepository Source of the last refresh time.
+ * @param currencyRepository Source of the stored currencies and their last refresh time.
  */
 class AppFrameViewModel (
     viewModelScope: CoroutineScope,
@@ -36,33 +39,45 @@ class AppFrameViewModel (
     val lastUpdated: StateFlow<Date?> = currencyRepository.observeLastUpdated()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** True while a refresh from the remote API is running. */
     val isRefreshing: StateFlow<Boolean> = fetchCurrencyDataTask.isRefreshing
 
     /** Fetches the latest rates from the remote API. */
     fun refreshCurrencyData() = fetchCurrencyDataTask.run()
 
+    /**
+     * True when there's no currency data stored and the last attempt to fetch it failed, so the
+     * app can't convert anything until a fetch succeeds.
+     */
+    val currencyDataUnavailable: StateFlow<Boolean> = combine(
+        currencyRepository.observeCurrencies().map { it.isEmpty() },
+        fetchCurrencyDataTask.lastFetchFailed
+    ) { empty, failed -> empty && failed }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _currencyConverterState = MutableStateFlow(CurrencyConverterState())
 
-    /** The selected source and target currencies; updated whenever the session changes. */
     val currencyConverterState = _currencyConverterState.asStateFlow()
 
     private val _contentState = MutableStateFlow(ContentState.CAMERA)
 
-    /** The content currently shown in the frame. Starts as [ContentState.CAMERA]. */
     val contentState = _contentState.asStateFlow()
 
     /** The user's theme choice: true for dark, false for light, null to follow the system. */
     val darkMode: StateFlow<Boolean?> = priceConverter.sessionRepository.darkMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Switches the app to dark mode ([dark] true) or light mode, and remembers the choice. */
-    fun setDarkMode(dark: Boolean) = priceConverter.sessionRepository.setDarkMode(dark)
-
     /**
-     *
+     * Switches the app to dark mode ([dark] true), light mode (false) or the system theme (null),
+     * and remembers the choice.
      */
+    fun setDarkMode(dark: Boolean?) = priceConverter.sessionRepository.setDarkMode(dark)
+
     init {
+        // The periodic refresh only runs with a connection, so fetch now if there's no data yet;
+        // a failure here is what shows the error dialog.
+        viewModelScope.launch {
+            if (currencyRepository.observeCurrencies().first().isEmpty()) refreshCurrencyData()
+        }
         viewModelScope.launch {
             priceConverter.sessionRepository.currencyDataState.collect { state ->
                 if (state?.fromCurrencyData != null && state.toCurrencyData != null) {
