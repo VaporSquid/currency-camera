@@ -34,3 +34,8 @@ output.json
 #NDK
 obj/
 .externalNativeBuild
+
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log

@@ -1,7 +1,6 @@
 package com.devsquid.convertercamera.data.remote
 
 import android.util.Log
-import com.devsquid.convertercamera.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -12,31 +11,24 @@ import okhttp3.Request
 import org.jetbrains.annotations.VisibleForTesting
 import java.math.BigDecimal
 
+/** Downloads exchange rates from the app's backend, which caches them from Open Exchange Rates. */
 class ApiInterface {
 
     private val client = OkHttpClient()
 
-    /**
-     * Asynchronous function for calling the currencies data API
-     *
-     * @return  a map containing the values of the currency iso code and name
-     */
-    suspend fun makeGetCurrenciesRequest(): Map<String, String>? {
-        Log.d(TAG, "makeGetCurrenciesRequest")
-        val responseBody = fetchBody("$BASE_URL$CURRENCIES_REQUEST") ?: return null
-        return parseCurrenciesJson(responseBody)
-    }
+    /** The currency names and rates in one response. */
+    data class RatesResponse(
+        /** ISO code -> display name. */
+        val currencies: Map<String, String>,
+        /** ISO code -> rate against USD. */
+        val rates: Map<String, BigDecimal>,
+    )
 
-    /**
-     * Asynchronous function for calling the latest rates (against USD) API
-     *
-     * @return  a map containing the currency iso code and the current rate against USD
-     */
-    suspend fun makeGetRatesRequest(): Map<String, BigDecimal>? {
-        // The URL isn't logged: it contains the API key.
-        Log.d(TAG, "makeGetRatesRequest")
-        val responseBody = fetchBody("$BASE_URL$LATEST_REQUEST$APP_ID$API_KEY") ?: return null
-        return parseLatestRatesJson(responseBody)
+    /** Fetches the latest rates and currency names, or returns null if they couldn't be fetched. */
+    suspend fun fetchRates(): RatesResponse? {
+        Log.d(TAG, "fetchRates")
+        val responseBody = fetchBody(RATES_URL) ?: return null
+        return parseRatesJson(responseBody)
     }
 
     /**
@@ -58,36 +50,29 @@ class ApiInterface {
     }
 
     /**
-     * Pareses the JSON response from the Supported Currencies API call.
+     * Parses the backend's response: latest.json's fields plus the names under `currencies`.
      *
-     * @param   responseBody    The JSON formatted string to be parsed
+     * @return null if the response isn't a JSON object or has no `rates` or `currencies`.
      */
     @VisibleForTesting
-    fun parseCurrenciesJson(responseBody: String): Map<String, String>? =
-        json.decodeFromString<Map<String, String>?>(responseBody)
-
-    /**
-     * Pareses the JSON response from the Latest Rates API call.
-     *
-     * @param   responseBody    The JSON formatted string to be parsed
-     */
-    @VisibleForTesting
-    fun parseLatestRatesJson(responseBody: String): Map<String, BigDecimal>? {
+    fun parseRatesJson(responseBody: String): RatesResponse? {
         val root = json.parseToJsonElement(responseBody) as? JsonObject ?: return null
-        val rates = root["rates"] as? JsonObject ?: return emptyMap()
-        // Read each rate from its JSON text rather than via a Double, so no precision is lost.
-        return rates.mapNotNull { (isoCode, rate) ->
-            (rate as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { isoCode to it }
-        }.toMap()
+        val rates = root["rates"] as? JsonObject ?: return null
+        val currencies = root["currencies"] as? JsonObject ?: return null
+        return RatesResponse(
+            currencies = currencies.mapNotNull { (isoCode, name) ->
+                (name as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { isoCode to it }
+            }.toMap(),
+            // Read each rate from its JSON text rather than via a Double, so no precision is lost.
+            rates = rates.mapNotNull { (isoCode, rate) ->
+                (rate as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { isoCode to it }
+            }.toMap(),
+        )
     }
 
     companion object {
         private const val TAG = "ApiInterface"
-        private const val BASE_URL = "https://openexchangerates.org/api/"
-        private const val LATEST_REQUEST = "latest.json"
-        private const val CURRENCIES_REQUEST = "currencies.json"
-        private const val APP_ID = "?app_id="
-        private const val API_KEY=BuildConfig.API_KEY
+        private const val RATES_URL = "https://currency-camera-backend.web.app/v1/rates"
 
         private val json = Json { ignoreUnknownKeys = true }
     }

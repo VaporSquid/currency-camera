@@ -44,14 +44,23 @@ class AppFrameViewModel (
     /** Fetches the latest rates from the remote API. */
     fun refreshCurrencyData() = fetchCurrencyDataTask.run()
 
+    private val noCurrencyData = currencyRepository.observeCurrencies().map { it.isEmpty() }
+
     /**
      * True when there's no currency data stored and the last attempt to fetch it failed, so the
      * app can't convert anything until a fetch succeeds.
      */
     val currencyDataUnavailable: StateFlow<Boolean> = combine(
-        currencyRepository.observeCurrencies().map { it.isEmpty() },
+        noCurrencyData,
         fetchCurrencyDataTask.lastFetchFailed
     ) { empty, failed -> empty && failed }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** True while the first currency data is being downloaded, i.e. nothing is stored yet. */
+    val downloadingInitialData: StateFlow<Boolean> = combine(
+        noCurrencyData,
+        fetchCurrencyDataTask.isRefreshing
+    ) { empty, refreshing -> empty && refreshing }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _currencyConverterState = MutableStateFlow(CurrencyConverterState())

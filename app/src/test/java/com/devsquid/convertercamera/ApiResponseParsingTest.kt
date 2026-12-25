@@ -3,7 +3,6 @@ package com.devsquid.convertercamera
 import com.devsquid.convertercamera.data.remote.ApiInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 
@@ -12,57 +11,59 @@ class ApiResponseParsingTest {
     private val api = ApiInterface()
 
     @Test
-    fun parsesLatestRatesIncludingLeadingDisclaimerAndLicense() {
+    fun parsesRatesAndCurrencyNames() {
         val json = """
             {
-              "disclaimer": "Usage subject to terms: https://openexchangerates.org/terms",
-              "license": "https://openexchangerates.org/license",
               "timestamp": 1766534400,
               "base": "USD",
               "rates": {
                 "EUR": 0.9123,
                 "JPY": 156.7,
                 "USD": 1
+              },
+              "currencies": {
+                "EUR": "Euro",
+                "JPY": "Japanese Yen",
+                "USD": "United States Dollar"
               }
             }
         """.trimIndent()
 
-        val rates = api.parseLatestRatesJson(json)!!
+        val response = api.parseRatesJson(json)!!
 
-        assertEquals(setOf("EUR", "JPY", "USD"), rates.keys)
-        assertEquals(0, BigDecimal("0.9123").compareTo(rates.getValue("EUR")))
-        assertEquals(0, BigDecimal("156.7").compareTo(rates.getValue("JPY")))
-        assertEquals(0, BigDecimal.ONE.compareTo(rates.getValue("USD")))
+        assertEquals(setOf("EUR", "JPY", "USD"), response.rates.keys)
+        assertEquals(0, BigDecimal("0.9123").compareTo(response.rates.getValue("EUR")))
+        assertEquals(0, BigDecimal("156.7").compareTo(response.rates.getValue("JPY")))
+        assertEquals(0, BigDecimal.ONE.compareTo(response.rates.getValue("USD")))
+        assertEquals("Japanese Yen", response.currencies["JPY"])
+        assertEquals(3, response.currencies.size)
     }
 
     @Test
     fun parsesVerySmallRatesWithoutLosingTheValue() {
-        val json = """{"timestamp": 1, "base": "USD", "rates": {"BTC": 0.0000123}}"""
+        val json = """{"rates": {"BTC": 0.0000123, "XAG": 1.2e-7}, "currencies": {}}"""
 
-        val rates = api.parseLatestRatesJson(json)!!
+        val rates = api.parseRatesJson(json)!!.rates
 
         assertEquals(0, BigDecimal("0.0000123").compareTo(rates.getValue("BTC")))
+        assertEquals(0, BigDecimal("0.00000012").compareTo(rates.getValue("XAG")))
     }
 
     @Test
-    fun ratesResponseWithoutRatesGivesEmptyMap() {
-        val rates = api.parseLatestRatesJson("""{"timestamp": 1, "base": "USD"}""")
-        assertTrue(rates!!.isEmpty())
+    fun skipsValuesOfTheWrongType() {
+        val json = """{"rates": {"EUR": "abc", "JPY": 150}, "currencies": {"EUR": 5, "JPY": "Japanese Yen"}}"""
+
+        val response = api.parseRatesJson(json)!!
+
+        assertEquals(setOf("JPY"), response.rates.keys)
+        assertEquals(mapOf("JPY" to "Japanese Yen"), response.currencies)
     }
 
     @Test
-    fun parsesCurrencyNames() {
-        val json = """{"EUR": "Euro", "JPY": "Japanese Yen", "USD": "United States Dollar"}"""
-
-        val currencies = api.parseCurrenciesJson(json)!!
-
-        assertEquals("Euro", currencies["EUR"])
-        assertEquals("Japanese Yen", currencies["JPY"])
-        assertEquals(3, currencies.size)
-    }
-
-    @Test
-    fun nullJsonGivesNullCurrencies() {
-        assertNull(api.parseCurrenciesJson("null"))
+    fun responseMissingRatesOrCurrenciesGivesNull() {
+        assertNull(api.parseRatesJson("""{"currencies": {"EUR": "Euro"}}"""))
+        assertNull(api.parseRatesJson("""{"rates": {"EUR": 0.9}}"""))
+        assertNull(api.parseRatesJson("""{"error": "Rates not available yet"}"""))
+        assertNull(api.parseRatesJson("null"))
     }
 }

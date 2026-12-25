@@ -1,18 +1,8 @@
-import java.util.Properties
-import java.io.FileInputStream
-
-android.buildFeatures.buildConfig = true
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization)
-}
-
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) load(FileInputStream(file))
 }
 
 android {
@@ -31,11 +21,6 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField(
-            "String",
-            "API_KEY",
-            "\"${localProperties.getProperty("OPEN_EXCHANGE_RATES_API_KEY", "")}\""
-        )
     }
 
     buildTypes {

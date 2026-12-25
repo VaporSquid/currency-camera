@@ -43,6 +43,7 @@
     <string name="retry">Retry</string>
     <string name="retrying">Retrying…</string>
     <string name="close_app">Close app</string>
+    <string name="downloading_currency_data">Downloading currency information</string>
     <string name="close_image">Close image</string>
     <string name="selector_title_from">Convert From</string>
     <string name="selector_title_to">Convert To</string>

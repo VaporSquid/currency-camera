@@ -3,6 +3,7 @@ package com.devsquid.convertercamera
 import android.util.Log
 import com.devsquid.convertercamera.data.CurrencyRepository
 import com.devsquid.convertercamera.data.remote.ApiInterface
+import com.devsquid.convertercamera.data.remote.ApiInterface.RatesResponse
 import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
 import com.devsquid.convertercamera.model.CurrencyRate
 import io.mockk.coEvery
@@ -53,11 +54,15 @@ class FetchCurrencyDataTaskTest {
         withTimeout(5_000) { task.isRefreshing.first { !it } }
     }
 
+    private fun response(currencies: Map<String, String>, rates: Map<String, String>) =
+        RatesResponse(currencies, rates.mapValues { BigDecimal(it.value) })
+
     @Test
     fun storesAllCurrenciesInOneUpsert() {
-        coEvery { api.makeGetCurrenciesRequest() } returns mapOf("EUR" to "Euro", "JPY" to "Japanese Yen")
-        coEvery { api.makeGetRatesRequest() } returns
-            mapOf("EUR" to BigDecimal("0.9"), "JPY" to BigDecimal("150"))
+        coEvery { api.fetchRates() } returns response(
+            currencies = mapOf("EUR" to "Euro", "JPY" to "Japanese Yen"),
+            rates = mapOf("EUR" to "0.9", "JPY" to "150"),
+        )
         val stored = slot<List<CurrencyRate>>()
         coEvery { repository.upsertCurrencyData(capture(stored), any()) } returns Unit
 
@@ -71,11 +76,9 @@ class FetchCurrencyDataTaskTest {
 
     @Test
     fun skipsRatesWithoutACurrencyName() {
-        coEvery { api.makeGetCurrenciesRequest() } returns mapOf("EUR" to "Euro", "XXX" to "")
-        coEvery { api.makeGetRatesRequest() } returns mapOf(
-            "EUR" to BigDecimal("0.9"),
-            "XXX" to BigDecimal("1"),
-            "ZZZ" to BigDecimal("2"),
+        coEvery { api.fetchRates() } returns response(
+            currencies = mapOf("EUR" to "Euro", "XXX" to ""),
+            rates = mapOf("EUR" to "0.9", "XXX" to "1", "ZZZ" to "2"),
         )
         val stored = slot<List<CurrencyRate>>()
         coEvery { repository.upsertCurrencyData(capture(stored), any()) } returns Unit
@@ -87,8 +90,7 @@ class FetchCurrencyDataTaskTest {
 
     @Test
     fun missingResponseMarksTheFetchAsFailedAndStoresNothing() {
-        coEvery { api.makeGetCurrenciesRequest() } returns mapOf("EUR" to "Euro")
-        coEvery { api.makeGetRatesRequest() } returns null
+        coEvery { api.fetchRates() } returns null
 
         runAndAwait()
 
@@ -98,13 +100,12 @@ class FetchCurrencyDataTaskTest {
 
     @Test
     fun refreshWaitsAndReportsWhetherTheFetchSucceeded() = runBlocking {
-        coEvery { api.makeGetCurrenciesRequest() } returns mapOf("EUR" to "Euro")
-        coEvery { api.makeGetRatesRequest() } returns null
+        coEvery { api.fetchRates() } returns null
 
         assertFalse(task.refresh())
         assertTrue(task.lastFetchFailed.value)
 
-        coEvery { api.makeGetRatesRequest() } returns mapOf("EUR" to BigDecimal("0.9"))
+        coEvery { api.fetchRates() } returns response(mapOf("EUR" to "Euro"), mapOf("EUR" to "0.9"))
 
         assertTrue(task.refresh())
         assertFalse(task.isRefreshing.value)
@@ -113,16 +114,14 @@ class FetchCurrencyDataTaskTest {
 
     @Test
     fun networkErrorMarksTheFetchAsFailedAndAllowsARetry() {
-        coEvery { api.makeGetCurrenciesRequest() } throws IOException("offline")
-        coEvery { api.makeGetRatesRequest() } throws IOException("offline")
+        coEvery { api.fetchRates() } throws IOException("offline")
 
         runAndAwait()
 
         assertTrue(task.lastFetchFailed.value)
         assertFalse(task.isRefreshing.value)
 
-        coEvery { api.makeGetCurrenciesRequest() } returns mapOf("EUR" to "Euro")
-        coEvery { api.makeGetRatesRequest() } returns mapOf("EUR" to BigDecimal("0.9"))
+        coEvery { api.fetchRates() } returns response(mapOf("EUR" to "Euro"), mapOf("EUR" to "0.9"))
 
         runAndAwait()
 

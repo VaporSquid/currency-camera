@@ -48,6 +48,9 @@ import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +70,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -78,6 +82,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,6 +145,8 @@ fun AppFrame(
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     var showSettings by remember { mutableStateOf(false) }
+    // Assume a permission prompt until the camera reports otherwise, so nothing shows over it.
+    var cameraPermissionPrompt by remember { mutableStateOf(true) }
 
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
@@ -148,6 +155,7 @@ fun AppFrame(
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
         val darkModeChoice by darkMode.collectAsStateWithLifecycle()
         val currencyDataUnavailable by currencyDataUnavailable.collectAsStateWithLifecycle()
+        val downloadingInitialData by downloadingInitialData.collectAsStateWithLifecycle()
         val isDarkTheme = darkModeChoice ?: isSystemInDarkTheme()
         val isCalculator = contentState == ContentState.CALCULATOR
         val activity = LocalActivity.current
@@ -218,7 +226,8 @@ fun AppFrame(
                         snackbarHostState = snackbarHostState,
                         coroutineScope = scope,
                         onBack = returnToCalculator,
-                        onClose = returnToCalculator
+                        onClose = returnToCalculator,
+                        onPermissionPromptChange = { cameraPermissionPrompt = it }
                     )
                 }
             }
@@ -233,12 +242,46 @@ fun AppFrame(
                 onDismiss = { showSettings = false }
             )
         }
+        val permissionPromptShown = contentState == ContentState.CAMERA && cameraPermissionPrompt
         if (currencyDataUnavailable) {
             CurrencyDataErrorDialog(
                 retrying = isRefreshing,
                 onRetry = ::refreshCurrencyData,
                 onClose = onClose
             )
+        } else if (downloadingInitialData && !permissionPromptShown) {
+            DownloadingCurrencyDataDialog()
+        }
+    }
+}
+
+/**
+ * Shown while the first currency data is downloaded, since nothing can be converted until it
+ * arrives. It can't be dismissed; it goes away when the download finishes, or is replaced by
+ * [CurrencyDataErrorDialog] if it fails.
+ */
+@Composable
+fun DownloadingCurrencyDataDialog() {
+    BasicAlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+    ) {
+        Surface(
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+            tonalElevation = AlertDialogDefaults.TonalElevation
+        ) {
+            Row(
+                modifier = Modifier.padding(Dimens.paddingHuge),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.paddingHuge)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = stringResource(R.string.downloading_currency_data),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
         }
     }
 }
@@ -367,8 +410,13 @@ fun CaptureRoute(
     coroutineScope: CoroutineScope,
     onBack: () -> Unit,
     onClose: () -> Unit,
+    onPermissionPromptChange: (shown: Boolean) -> Unit = {},
 ) {
     val [status, requestPermission] = rememberPermissionState(Manifest.permission.CAMERA)
+    // Reports whether a permission dialog (the system one, or the rationale / settings one) is up.
+    val currentOnPermissionPromptChange by rememberUpdatedState(onPermissionPromptChange)
+    LaunchedEffect(status) { currentOnPermissionPromptChange(status != PermissionStatus.Granted) }
+    DisposableEffect(Unit) { onDispose { currentOnPermissionPromptChange(true) } }
     when (status) {
         PermissionStatus.Granted -> {
             // Don't leave the flash lit behind the calculator.
@@ -381,7 +429,6 @@ fun CaptureRoute(
                 val torchEnabled by torchEnabled.collectAsStateWithLifecycle()
                 val contentResolver = LocalContext.current.contentResolver
                 val resources = LocalResources.current
-                // System photo picker: no storage permission needed; returns null if cancelled.
                 val pickPhoto = rememberLauncherForActivityResult(
                     ActivityResultContracts.PickVisualMedia()
                 ) { uri ->

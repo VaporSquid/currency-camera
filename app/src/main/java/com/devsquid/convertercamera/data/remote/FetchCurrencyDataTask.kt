@@ -5,8 +5,6 @@ import com.devsquid.convertercamera.model.CurrencyRate
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,16 +77,11 @@ class FetchCurrencyDataTask(
     }
 
     /** @return true if new data was received and stored. */
-    private suspend fun fetchAndStore(): Boolean = coroutineScope {
-        val getCurrencies = async { apiInterface.makeGetCurrenciesRequest() }
-        val getRates = async { apiInterface.makeGetRatesRequest() }
-        val receivedCurrency = getCurrencies.await()
-        val receivedRates = getRates.await()
+    private suspend fun fetchAndStore(): Boolean {
+        val response = apiInterface.fetchRates() ?: return false
 
-        if (receivedCurrency == null || receivedRates == null) return@coroutineScope false
-
-        val currencies = receivedRates.mapNotNull { (isoCode, rate) ->
-            val currencyName = receivedCurrency[isoCode]
+        val currencies = response.rates.mapNotNull { (isoCode, rate) ->
+            val currencyName = response.currencies[isoCode]
             if (currencyName.isNullOrEmpty()) return@mapNotNull null
             CurrencyRate(
                 isoCode = isoCode,
@@ -99,7 +92,7 @@ class FetchCurrencyDataTask(
             )
         }
         currencyRepository.upsertCurrencyData(currencies, Date())
-        true
+        return true
     }
 
     /**
