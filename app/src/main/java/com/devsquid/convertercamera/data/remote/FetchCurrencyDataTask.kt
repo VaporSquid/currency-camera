@@ -56,7 +56,12 @@ class FetchCurrencyDataTask(
         return fetchWhileRefreshing()
     }
 
-    /** Runs the fetch; the caller must already have set [isRefreshing], which this resets. */
+    /**
+     * Runs the fetch and records whether it failed in [lastFetchFailed]. The caller must already
+     * have set [isRefreshing], which this resets.
+     *
+     * @return true if new data was received and stored.
+     */
     private suspend fun fetchWhileRefreshing(): Boolean {
         try {
             val succeeded = try {
@@ -76,7 +81,12 @@ class FetchCurrencyDataTask(
         }
     }
 
-    /** @return true if new data was received and stored. */
+    /**
+     * Downloads the rates and names and saves every currency that has a name. Network errors are
+     * thrown to the caller.
+     *
+     * @return true if new data was received and stored, false if the response was missing or bad.
+     */
     private suspend fun fetchAndStore(): Boolean {
         val response = apiInterface.fetchRates() ?: return false
 
@@ -91,7 +101,8 @@ class FetchCurrencyDataTask(
                 decimalPlaces = 2
             )
         }
-        currencyRepository.upsertCurrencyData(currencies, Date())
+        // The publish time rather than now, so the last updated time shows how old the rates are.
+        currencyRepository.upsertCurrencyData(currencies, response.publishedAt ?: Date())
         return true
     }
 

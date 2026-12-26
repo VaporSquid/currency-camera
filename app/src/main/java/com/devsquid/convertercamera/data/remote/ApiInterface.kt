@@ -1,6 +1,7 @@
 package com.devsquid.convertercamera.data.remote
 
 import android.util.Log
+import com.devsquid.convertercamera.RATES_URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -10,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jetbrains.annotations.VisibleForTesting
 import java.math.BigDecimal
+import java.util.Date
 
 /** Downloads exchange rates from the app's backend, which caches them from Open Exchange Rates. */
 class ApiInterface {
@@ -22,6 +24,8 @@ class ApiInterface {
         val currencies: Map<String, String>,
         /** ISO code -> rate against USD. */
         val rates: Map<String, BigDecimal>,
+        /** When the rates were published, or null if the response didn't say. */
+        val publishedAt: Date? = null,
     )
 
     /** Fetches the latest rates and currency names, or returns null if they couldn't be fetched. */
@@ -67,12 +71,14 @@ class ApiInterface {
             rates = rates.mapNotNull { (isoCode, rate) ->
                 (rate as? JsonPrimitive)?.content?.toBigDecimalOrNull()?.let { isoCode to it }
             }.toMap(),
+            // Seconds since the epoch, as Open Exchange Rates sends it.
+            publishedAt = (root["timestamp"] as? JsonPrimitive)?.content?.toLongOrNull()
+                ?.let { Date(it * 1000) },
         )
     }
 
     companion object {
         private const val TAG = "ApiInterface"
-        private const val RATES_URL = "https://currency-camera-backend.web.app/v1/rates"
 
         private val json = Json { ignoreUnknownKeys = true }
     }

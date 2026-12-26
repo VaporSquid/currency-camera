@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 /**
- * The selected currency pair and its rates.
- * [SettingsRepository].
+ * The selected currency pair and its rates. App settings, such as the theme and recent
+ * currencies, are in [SettingsRepository].
  */
 class SessionRepository(
     currencyRepository: CurrencyRepository,
@@ -48,6 +48,7 @@ class SessionRepository(
             } else null
         }.stateIn(appScope, SharingStarted.Eagerly, null)
 
+    /** Reads the saved currency pair, using the [SessionState] defaults for any code not saved yet. */
     private fun Preferences.toSessionState(): SessionState {
         val defaults = SessionState()
         return SessionState(
@@ -80,6 +81,7 @@ class SessionRepository(
         if (isoCode == it.toCurrencyISO) it.swapped() else it.copy(fromCurrencyISO = isoCode)
     }
 
+    /** Swaps the source and target currencies. */
     fun swapCurrency() = updateSession { it.swapped() }
 
     /** Converts [amount] into the target currency, or returns null if no rate is available. */
@@ -90,11 +92,19 @@ class SessionRepository(
     fun reverseConvertCurrency(amount: BigDecimal): BigDecimal? =
         currencyDataState.value?.reverseConvertPrice(amount)
 
+    /**
+     * A currency pair.
+     *
+     * @param fromCurrencyISO ISO code of the currency prices are converted from.
+     * @param toCurrencyISO ISO code of the currency prices are converted to.
+     * @param decimalDelimiter The character that separates whole units from the fraction.
+     */
     data class SessionState(
         val fromCurrencyISO: String = "JPY",
         val toCurrencyISO: String = "USD",
         val decimalDelimiter: Char = '.'
     ) {
+        /** Returns this pair with the source and target currencies exchanged. */
         fun swapped() = copy(fromCurrencyISO = toCurrencyISO, toCurrencyISO = fromCurrencyISO)
     }
 }

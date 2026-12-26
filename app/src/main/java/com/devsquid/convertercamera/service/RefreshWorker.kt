@@ -13,8 +13,8 @@ import org.koin.java.KoinJavaComponent.inject
 import java.util.concurrent.TimeUnit
 
 /**
- * Worker class that fetches currency data from Open Exchange Rates API.
- * Saves received data to database
+ * Background job that downloads the latest exchange rates from the app's backend and saves them
+ * to the database. Scheduled to run daily by [schedule].
  */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -23,6 +23,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     /**
      * Waits for the fetch to finish, so the process isn't stopped part way through. A failure is
      * retried with WorkManager's backoff a few times; after that the next daily run tries again.
+     *
+     * @return success if new rates were stored, retry for the first [MAX_RETRIES] failures,
+     *         failure after that.
      */
     override suspend fun doWork(): Result = when {
         fetchCurrencyDataTask.refresh() -> Result.success()
@@ -37,7 +40,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         /**
          * Schedules the daily refresh as unique work, so calling this on every app launch doesn't
-         * reset the schedule or add duplicates.
+         * reset the schedule or add duplicates. Runs only with a network connection, and also
+         * cancels the job older app versions scheduled under a tag.
+         *
+         * @param workManager The WorkManager to schedule with.
          */
         fun schedule(workManager: WorkManager) {
             workManager.cancelAllWorkByTag(LEGACY_REFRESH_WORKER_TAG)

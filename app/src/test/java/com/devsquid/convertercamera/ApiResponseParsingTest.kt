@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
+import java.util.Date
 
 class ApiResponseParsingTest {
 
@@ -37,6 +38,12 @@ class ApiResponseParsingTest {
         assertEquals(0, BigDecimal.ONE.compareTo(response.rates.getValue("USD")))
         assertEquals("Japanese Yen", response.currencies["JPY"])
         assertEquals(3, response.currencies.size)
+        assertEquals(Date(1766534400_000L), response.publishedAt)
+    }
+
+    @Test
+    fun missingTimestampGivesNullPublishTime() {
+        assertNull(api.parseRatesJson("""{"rates": {}, "currencies": {}}""")!!.publishedAt)
     }
 
     @Test

@@ -58,6 +58,7 @@ class SettingsRepository(
         }
     }
 
+    /** Splits the stored comma-separated ISO codes into a list; empty if nothing is stored. */
     private fun String?.toIsoCodeList(): List<String> =
         this?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
 }

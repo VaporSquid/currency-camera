@@ -324,6 +324,7 @@ fun RationaleDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
 fun SettingsDialog(onCancel: () -> Unit, onDismiss: () -> Unit) {
     SettingsDialog(
         onCancel = onCancel,
+        onDismiss = onDismiss,
         text = stringResource(R.string.enable_camera_dialog_message)
     )
 }

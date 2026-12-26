@@ -16,7 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import com.devsquid.convertercamera.R
 
 enum class PermissionStatus { Granted, Denied, PermanentlyDenied, Unknown }
 
@@ -56,20 +58,26 @@ fun PermissionRequestDialog(
         onDismissRequest = onCancel ,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Grant") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.grant)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
+/**
+ * Explains that a permission was permanently denied and offers to open the app's settings page.
+ *
+ * @param onDismiss Called on back or a tap outside the dialog; [onCancel] by default.
+ */
 @Composable
 fun SettingsDialog(
     text: String,
-    onCancel: () -> Unit) {
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit = onCancel) {
     val context = LocalContext.current
     AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("Permission Denied") },
-        text = { Text("Enable camera access in Settings to continue.") },
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.permission_denied_title)) },
+        text = { Text(text) },
         confirmButton = {
             TextButton(onClick = {
                 context.startActivity(
@@ -77,8 +85,8 @@ fun SettingsDialog(
                         data = Uri.fromParts("package", context.packageName, null)
                     }
                 )
-            }) { Text("Open Settings") }
+            }) { Text(stringResource(R.string.open_settings)) }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } }
     )
 }

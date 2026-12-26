@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -95,6 +97,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +106,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devsquid.convertercamera.PRIVACY_POLICY_URL
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.SelectorMode
@@ -242,15 +246,18 @@ fun AppFrame(
                 onDismiss = { showSettings = false }
             )
         }
+        // The currency data dialogs wait until any camera permission dialog is gone.
         val permissionPromptShown = contentState == ContentState.CAMERA && cameraPermissionPrompt
-        if (currencyDataUnavailable) {
-            CurrencyDataErrorDialog(
-                retrying = isRefreshing,
-                onRetry = ::refreshCurrencyData,
-                onClose = onClose
-            )
-        } else if (downloadingInitialData && !permissionPromptShown) {
-            DownloadingCurrencyDataDialog()
+        if (!permissionPromptShown) {
+            if (currencyDataUnavailable) {
+                CurrencyDataErrorDialog(
+                    retrying = isRefreshing,
+                    onRetry = ::refreshCurrencyData,
+                    onClose = onClose
+                )
+            } else if (downloadingInitialData) {
+                DownloadingCurrencyDataDialog()
+            }
         }
     }
 }
@@ -381,6 +388,7 @@ private fun SettingsContent(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
         RefreshRow(lastUpdated = lastUpdated, isRefreshing = isRefreshing, onRefresh = onRefresh)
+        PrivacyPolicyRow()
     }
 }
 
@@ -771,6 +779,19 @@ private fun RefreshRow(
             role = Role.Button,
             onClick = onRefresh
         )
+    )
+}
+
+/** Settings row that opens the privacy policy in the browser. */
+@Composable
+private fun PrivacyPolicyRow() {
+    val uriHandler = LocalUriHandler.current
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.privacy_policy)) },
+        leadingContent = { Icon(Icons.Outlined.PrivacyTip, contentDescription = null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(role = Role.Button) { uriHandler.openUri(PRIVACY_POLICY_URL) }
     )
 }
 

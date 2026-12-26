@@ -14,3 +14,6 @@ val TO_CURRENCY_ISO = stringPreferencesKey("to_currency_iso")
 val RECENT_CURRENCIES = stringPreferencesKey("recent_currencies")
 
 const val MAX_RECENT_CURRENCIES = 10
+
+const val RATES_URL = "https://currency-camera-backend.web.app/v1/rates"
+const val PRIVACY_POLICY_URL = "https://currency-camera-backend.web.app/privacy"

@@ -28,6 +28,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 import java.math.BigDecimal
+import java.util.Date
 
 class FetchCurrencyDataTaskTest {
 
@@ -72,6 +73,19 @@ class FetchCurrencyDataTaskTest {
         assertEquals(listOf("EUR", "JPY"), stored.captured.map { it.isoCode }.sorted())
         assertEquals("Japanese Yen", stored.captured.single { it.isoCode == "JPY" }.name)
         assertFalse(task.lastFetchFailed.value)
+    }
+
+    @Test
+    fun storesThePublishTimeAsTheTimestamp() {
+        val publishedAt = Date(1_766_534_400_000L)
+        coEvery { api.fetchRates() } returns
+            RatesResponse(mapOf("EUR" to "Euro"), mapOf("EUR" to BigDecimal("0.9")), publishedAt)
+        val timestamp = slot<Date>()
+        coEvery { repository.upsertCurrencyData(any(), capture(timestamp)) } returns Unit
+
+        runAndAwait()
+
+        assertEquals(publishedAt, timestamp.captured)
     }
 
     @Test
