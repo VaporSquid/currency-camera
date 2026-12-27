@@ -8,8 +8,10 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +82,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +97,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -129,8 +135,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Date
+import kotlin.math.PI
+import kotlin.math.sin
 
 private const val FULL_TURN = 360f
+private const val SWAP_ANIMATION_MILLIS = 350
+private const val CONTENT_FADE_MILLIS = 250
+/** How far the currency buttons shrink halfway through a swap, as they pass each other. */
+private const val SWAP_MID_SCALE = 0.85f
 private const val REFRESH_SPIN_MILLIS = 800
 private const val TOP_SCRIM_ALPHA = 0.5f
 private const val TOP_SCRIM_HEIGHT_FACTOR = 2
@@ -200,39 +212,47 @@ fun AppFrame(
                 )
             }
         ) { contentPadding ->
-            when (contentState) {
-                ContentState.CALCULATOR -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(top = contentPadding.calculateTopPadding())
-                    ) {
-                        CalculatorRoute(
-                            fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
-                            toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
-                            fromName = currencyConverterState.fromCurrency.name,
-                            fromIsoCode = currencyConverterState.fromCurrency.isoCode,
-                            toIsoCode = currencyConverterState.toCurrencyData.isoCode,
-                            toName = currencyConverterState.toCurrencyData.name,
-                            contentPadding = PaddingValues(
-                                bottom = contentPadding.calculateBottomPadding()
-                            ),
-                            modifier = Modifier.weight(1f)
+            // Fade between tabs. Use the lambda's state, not contentState: the outgoing tab keeps
+            // its own content while it fades out.
+            Crossfade(
+                targetState = contentState,
+                animationSpec = tween(CONTENT_FADE_MILLIS),
+                label = "contentState"
+            ) { shownState ->
+                when (shownState) {
+                    ContentState.CALCULATOR -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(top = contentPadding.calculateTopPadding())
+                        ) {
+                            CalculatorRoute(
+                                fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
+                                toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
+                                fromName = currencyConverterState.fromCurrency.name,
+                                fromIsoCode = currencyConverterState.fromCurrency.isoCode,
+                                toIsoCode = currencyConverterState.toCurrencyData.isoCode,
+                                toName = currencyConverterState.toCurrencyData.name,
+                                contentPadding = PaddingValues(
+                                    bottom = contentPadding.calculateBottomPadding()
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    ContentState.CAMERA -> {
+                        val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
+                        CaptureRoute(
+                            topBarHeight = contentPadding.calculateTopPadding(),
+                            modifier = Modifier.fillMaxSize(),
+                            snackbarHostState = snackbarHostState,
+                            coroutineScope = scope,
+                            onBack = returnToCalculator,
+                            onClose = returnToCalculator,
+                            onPermissionPromptChange = { cameraPermissionPrompt = it }
                         )
                     }
-                }
-                ContentState.CAMERA -> {
-                    val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
-                    CaptureRoute(
-                        topBarHeight = contentPadding.calculateTopPadding(),
-                        modifier = Modifier.fillMaxSize(),
-                        snackbarHostState = snackbarHostState,
-                        coroutineScope = scope,
-                        onBack = returnToCalculator,
-                        onClose = returnToCalculator,
-                        onPermissionPromptChange = { cameraPermissionPrompt = it }
-                    )
                 }
             }
         }
@@ -829,9 +849,15 @@ private fun formatLastUpdated(context: Context, millis: Long): String {
     return DateUtils.formatDateTime(context, millis, flags)
 }
 
+/** The currency pair last shown by [ConversionBar], used to detect a swap. */
+private class ShownPair(var from: String, var to: String)
+
 /**
  * The from/to currency buttons with a swap button between them, on a translucent pill so it
  * stays readable over the camera feed.
+ *
+ * When the pair is swapped, the two buttons slide past each other into their new places and
+ * the swap icon spins half a turn.
  */
 @Composable
 fun ConversionBar(
@@ -841,6 +867,36 @@ fun ConversionBar(
     onSwapCurrencies: () -> Unit,
     onNavigateToSelectorRoute: (SelectorMode) -> Unit
 ) {
+    val fromIso = fromCurrencyData.isoCode
+    val toIso = toCurrencyData.isoCode
+    val shown = remember { ShownPair(fromIso, toIso) }
+    // 1 = each button still drawn at the other's slot, 0 = at rest. Created per pair so a swapped
+    // pair starts at 1 on its very first frame, with no flash of the end state.
+    val swapProgress = remember(fromIso, toIso) {
+        val swapped = fromIso != toIso && fromIso == shown.to && toIso == shown.from
+        Animatable(if (swapped) 1f else 0f)
+    }
+    SideEffect {
+        shown.from = fromIso
+        shown.to = toIso
+    }
+    LaunchedEffect(swapProgress) {
+        swapProgress.animateTo(0f, tween(SWAP_ANIMATION_MILLIS, easing = FastOutSlowInEasing))
+    }
+    // Where each button sits in the row, so each can be drawn offset into the other's slot.
+    var fromX by remember { mutableFloatStateOf(0f) }
+    var toX by remember { mutableFloatStateOf(0f) }
+
+    // Read only inside graphicsLayer, so the animation redraws without recomposing.
+    fun Modifier.swapOffset(towardOtherSlot: () -> Float) = graphicsLayer {
+        val p = swapProgress.value
+        translationX = towardOtherSlot() * p
+        // Shrink a little mid-swap, as the buttons cross.
+        val scale = 1f - (1f - SWAP_MID_SCALE) * sin(PI * p).toFloat()
+        scaleX = scale
+        scaleY = scale
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -852,7 +908,10 @@ fun ConversionBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CurrencyButton(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onPlaced { fromX = it.positionInParent().x }
+                .swapOffset { toX - fromX },
             onClick = { onNavigateToSelectorRoute(SelectorMode.FROM) },
             isoCode = fromCurrencyData.isoCode,
             symbol = fromCurrencyData.currencySymbol
@@ -864,7 +923,10 @@ fun ConversionBar(
             )
         }
         CurrencyButton(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onPlaced { toX = it.positionInParent().x }
+                .swapOffset { fromX - toX },
             onClick = { onNavigateToSelectorRoute(SelectorMode.TO) },
             isoCode = toCurrencyData.isoCode,
             symbol = toCurrencyData.currencySymbol

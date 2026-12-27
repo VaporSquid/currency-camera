@@ -3,6 +3,9 @@ package com.devsquid.convertercamera.ui.camera
 import android.graphics.Bitmap
 import android.graphics.RectF
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,7 +65,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -84,6 +93,19 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import kotlin.math.roundToInt
 
+/** Minimum zoom: the entire image fits inside the viewer. */
+private const val MIN_SCALE_FIT = 1f
+
+/** Smallest font size for price overlay text (before the viewer's zoom is applied). */
+private val MIN_OVERLAY_FONT_SIZE = 4.sp
+
+private const val HIDDEN_OVERLAY_ALPHA = 0.30f
+
+/** Opacity of a label drawn in theme colors; labels in colors sampled from the photo are opaque. */
+private const val THEMED_OVERLAY_ALPHA = 0.9f
+
+/** Outline marking a possible ¥ misread on a label drawn in the photo's colors. */
+private val MISREAD_OUTLINE_WIDTH = 2.dp
 
 @Composable
 fun DisplayImage(
@@ -193,20 +215,6 @@ fun DisplayImage(
         }
     }
 }
-
-/** Minimum zoom: the entire image fits inside the viewer. */
-private const val MIN_SCALE_FIT = 1f
-
-/** Smallest font size for price overlay text (before the viewer's zoom is applied). */
-private val MIN_OVERLAY_FONT_SIZE = 4.sp
-
-private const val HIDDEN_OVERLAY_ALPHA = 0.30f
-
-/** Opacity of a label drawn in theme colors; labels in colors sampled from the photo are opaque. */
-private const val THEMED_OVERLAY_ALPHA = 0.9f
-
-/** Outline marking a possible ¥ misread on a label drawn in the photo's colors. */
-private val MISREAD_OUTLINE_WIDTH = 2.dp
 
 @Composable
 fun ZoomableImageViewer(
@@ -587,6 +595,7 @@ private fun OverlayTextBoxPreview(@PreviewParameter(OverlayTextStates::class) ov
 
 private val PILLBOX_PADDING = PaddingValues(horizontal = Dimens.paddingExtraLarge, Dimens.paddingMedium)
 private val VIEWER_PILL_CONTENT_HEIGHT = 44.dp
+private const val TOGGLE_SLIDE_MILLIS = 300
 
 @Composable
 fun OverlayToggleSwitch(
@@ -607,7 +616,8 @@ fun OverlayToggleSwitch(
 
 /**
  * Two-option segmented toggle on a pill: the selected option sits on a white pill with black
- * text. [checked] false selects [leftLabel], true selects [rightLabel].
+ * text. [checked] false selects [leftLabel], true selects [rightLabel]. The white pill slides
+ * between the options, stretching to fit each label's width.
  */
 @Composable
 fun LabeledToggleSwitch(
@@ -618,10 +628,35 @@ fun LabeledToggleSwitch(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 0 = indicator on the left option, 1 = on the right. Starts at its target, so the first
+    // frame shows the indicator in place rather than sliding in.
+    val selection by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(TOGGLE_SLIDE_MILLIS, easing = FastOutSlowInEasing),
+        label = "toggleSelection"
+    )
+    // Each option's bounds in the row; measured during placement, so they're ready before the
+    // first draw.
+    var leftBounds by remember { mutableStateOf(Rect.Zero) }
+    var rightBounds by remember { mutableStateOf(Rect.Zero) }
     ViewerPill(modifier = modifier, shape = CircleShape) {
         Row(
             modifier = Modifier
                 .padding(Dimens.paddingMedium)
+                // Read only while drawing, so the slide redraws without recomposing.
+                .drawBehind {
+                    if (leftBounds.isEmpty || rightBounds.isEmpty) return@drawBehind
+                    val left = lerp(leftBounds.left, rightBounds.left, selection)
+                    val top = lerp(leftBounds.top, rightBounds.top, selection)
+                    val width = lerp(leftBounds.width, rightBounds.width, selection)
+                    val height = lerp(leftBounds.height, rightBounds.height, selection)
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(left, top),
+                        size = Size(width, height),
+                        cornerRadius = CornerRadius(height / 2)
+                    )
+                }
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -629,32 +664,39 @@ fun LabeledToggleSwitch(
                 label = leftLabel,
                 selected = !checked,
                 enabled = enabled,
-                onClick = { onToggle(false) }
+                onClick = { onToggle(false) },
+                modifier = Modifier.onPlaced { leftBounds = it.boundsInParent() }
             )
             ToggleSegment(
                 label = rightLabel,
                 selected = checked,
                 enabled = enabled,
-                onClick = { onToggle(true) }
+                onClick = { onToggle(true) },
+                modifier = Modifier.onPlaced { rightBounds = it.boundsInParent() }
             )
         }
     }
 }
 
-/** One option of [LabeledToggleSwitch]; a white pill with black text when selected. */
+/** Linear interpolation from [start] to [stop] by [fraction]. */
+private fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
+
+/**
+ * One option of [LabeledToggleSwitch]; black text when selected. The white pill behind it is
+ * drawn by [LabeledToggleSwitch], so it can slide between options.
+ */
 @Composable
 private fun ToggleSegment(
     label: String,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val background by animateColorAsState(
-        targetValue = if (selected) Color.White else Color.Transparent,
-        label = "toggleSegmentBackground"
-    )
+    // Same timing as the sliding pill, so the text turns dark as the pill arrives.
     val textColor by animateColorAsState(
         targetValue = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(TOGGLE_SLIDE_MILLIS, easing = FastOutSlowInEasing),
         label = "toggleSegmentText"
     )
     Text(
@@ -662,9 +704,8 @@ private fun ToggleSegment(
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         color = textColor,
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
-            .background(background)
             .selectable(
                 selected = selected,
                 enabled = enabled,
