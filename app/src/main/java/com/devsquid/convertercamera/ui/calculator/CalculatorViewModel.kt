@@ -2,6 +2,7 @@ package com.devsquid.convertercamera.ui.calculator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.PriceConverter
 import com.devsquid.convertercamera.domain.TextParser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 /**
  * ViewModel for the calculator content. Holds rows of from/to amounts; editing one side of a row
@@ -23,11 +23,18 @@ import java.math.RoundingMode
  *
  * @param textParser Validates and parses the typed amounts.
  * @param priceConverter Converts amounts between the selected currencies.
+ * @param amountFormatter Writes the converted amounts and totals in the user's number style.
  */
 class CalculatorViewModel(
     private val textParser: TextParser,
     private val priceConverter: PriceConverter,
+    private val amountFormatter: AmountFormatter,
 ) : ViewModel() {
+
+    /** The character the numpad's separator key types, from the user's number style. */
+    val decimalSeparator: StateFlow<Char> = amountFormatter.numberStyle
+        .map { it.decimalSeparator() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, amountFormatter.decimalSeparator)
 
     private val _rows = MutableStateFlow(listOf(CalculatorRow(id = 0)))
 
@@ -37,12 +44,13 @@ class CalculatorViewModel(
     /**
      * Sum of each column's amounts, formatted to its currency's decimal places. Blank and
      * half-typed (malformed) amounts are skipped. Also updates when the currencies change, so
-     * the number of decimal places follows them.
+     * the number of decimal places follows them, and when the number style changes.
      */
     val totals: StateFlow<Totals> = combine(
         _rows,
-        priceConverter.currencyDataState
-    ) { rows, _ -> totalsOf(rows) }
+        priceConverter.currencyDataState,
+        amountFormatter.numberStyle
+    ) { rows, _, _ -> totalsOf(rows) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, totalsOf(_rows.value))
 
     private fun totalsOf(rows: List<CalculatorRow>): Totals {
@@ -61,9 +69,7 @@ class CalculatorViewModel(
             .filter { it.status != TextParser.Status.MALFORMED }
             .mapNotNull { it.value }
             .fold(BigDecimal.ZERO, BigDecimal::add)
-        return total
-            .setScale(TextParser.currencyExponent(iso), RoundingMode.HALF_UP)
-            .toPlainString()
+        return amountFormatter.formatEditable(total, TextParser.currencyExponent(iso))
     }
 
     private var nextId = 1L
@@ -127,15 +133,21 @@ class CalculatorViewModel(
     }
 
     init {
-        // Re-convert every row when the selected currencies or their rates change.
+        // Re-convert every row when the selected currencies, their rates or the number style
+        // change.
         viewModelScope.launch {
-            priceConverter.currencyDataState.map {
-                Triple(
-                    it?.fromCurrencyData?.isoCode,
-                    it?.toCurrencyData?.isoCode,
-                    it?.conversionRate
-                )
-            }.distinctUntilChanged().collect { recalculateAll() }
+            combine(
+                priceConverter.currencyDataState.map {
+                    Triple(
+                        it?.fromCurrencyData?.isoCode,
+                        it?.toCurrencyData?.isoCode,
+                        it?.conversionRate
+                    )
+                },
+                amountFormatter.numberStyle
+            ) { currencies, style -> currencies to style }
+                .distinctUntilChanged()
+                .collect { recalculateAll() }
         }
     }
 
@@ -190,9 +202,7 @@ class CalculatorViewModel(
         if (parsed.status == TextParser.Status.MALFORMED || value == null) return current
         val converted = conversion(value) ?: return ""
         if (converted < BigDecimal.ZERO) return ""
-        return converted
-            .setScale(TextParser.currencyExponent(outputIso), RoundingMode.HALF_UP)
-            .toPlainString()
+        return amountFormatter.formatEditable(converted, TextParser.currencyExponent(outputIso))
     }
 
     enum class Side { FROM, TO }

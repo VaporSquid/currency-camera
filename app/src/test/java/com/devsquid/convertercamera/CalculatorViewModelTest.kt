@@ -1,14 +1,18 @@
 package com.devsquid.convertercamera
 
 import com.devsquid.convertercamera.data.prefs.SessionRepository
+import com.devsquid.convertercamera.data.prefs.SettingsRepository
+import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.PriceConverter
 import com.devsquid.convertercamera.domain.TextParser
 import com.devsquid.convertercamera.model.CurrencyDataState
 import com.devsquid.convertercamera.model.CurrencyRate
+import com.devsquid.convertercamera.model.NumberStyle
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.Side
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +37,7 @@ class CalculatorViewModelTest {
     private val currencyState = MutableStateFlow<CurrencyDataState?>(
         CurrencyDataState(fromCurrencyData = jpy, toCurrencyData = usd)
     )
+    private val numberStyle = MutableStateFlow(NumberStyle.PERIOD_DECIMAL)
     private lateinit var viewModel: CalculatorViewModel
 
     @Before
@@ -47,7 +52,14 @@ class CalculatorViewModelTest {
                 currencyState.value?.reverseConvertPrice(firstArg())
             }
         }
-        viewModel = CalculatorViewModel(TextParser(), PriceConverter(sessionRepository))
+        val settingsRepository = mockk<SettingsRepository> {
+            every { numberStyleFlow } returns numberStyle
+        }
+        val amountFormatter = AmountFormatter(
+            settingsRepository,
+            CoroutineScope(UnconfinedTestDispatcher())
+        )
+        viewModel = CalculatorViewModel(TextParser(), PriceConverter(sessionRepository), amountFormatter)
     }
 
     @After
@@ -68,6 +80,23 @@ class CalculatorViewModelTest {
     fun typingFromAmountConvertsToTargetCurrencyDecimals() {
         viewModel.onFromAmountChanged(firstRow.id, "1500")
         assertEquals("10.00", firstRow.toText)
+    }
+
+    @Test
+    fun commaStyleWritesConvertedAmountsAndTotalsWithADecimalComma() {
+        numberStyle.value = NumberStyle.COMMA_DECIMAL
+        viewModel.onFromAmountChanged(firstRow.id, "1500")
+        assertEquals("10,00", firstRow.toText)
+        assertEquals("10,00", viewModel.totals.value.to)
+        assertEquals(',', viewModel.decimalSeparator.value)
+    }
+
+    @Test
+    fun changingTheStyleRewritesConvertedAmounts() {
+        viewModel.onFromAmountChanged(firstRow.id, "1500")
+        assertEquals("10.00", firstRow.toText)
+        numberStyle.value = NumberStyle.COMMA_DECIMAL
+        assertEquals("10,00", firstRow.toText)
     }
 
     @Test

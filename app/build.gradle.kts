@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 android {
@@ -42,6 +43,18 @@ android {
     }
 }
 
+aboutLibraries {
+    library {
+        // Show one entry per group and license (e.g. one for androidx.compose.ui instead of one
+        // per artifact). Every library is still covered; the list is just shorter.
+        duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE
+        duplicationRule = com.mikepenz.aboutlibraries.plugin.DuplicateRule.GROUP
+        // Name a merged multiplatform library after its main artifact, not a platform variant
+        // such as "-android" or "-jvm".
+        mergePlatformArtifacts = true
+    }
+}
+
 dependencies {
 
     implementation(libs.androidx.datastore.preferences)
@@ -70,6 +83,9 @@ dependencies {
     implementation(libs.koin.androidx.compose)
 
     implementation(libs.okhttp)
+
+    implementation(libs.aboutlibraries.core)
+    implementation(libs.aboutlibraries.compose.m3)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

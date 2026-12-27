@@ -18,16 +18,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Date
 
 /**
- * ViewModel for the app frame that hosts the camera and calculator content. Owns the selected
- * currency pair and which content is shown.
+ * ViewModel for the app frame that hosts the camera, calculator and settings content. Owns the
+ * selected currency pair and which content is shown. The settings themselves are edited through
+ * [com.devsquid.convertercamera.ui.settings.SettingsViewModel].
  *
  * @param sessionRepository Source of the selected currencies; also used to swap them.
- * @param settingsRepository Stores the user's theme choice and the screen the app opens on.
+ * @param settingsRepository Source of the theme choice and the screen the app opens on.
  * @param fetchCurrencyDataTask Refreshes currency data from the remote API.
- * @param currencyRepository Source of the stored currencies and their last refresh time.
+ * @param currencyRepository Source of the stored currencies.
  */
 class AppFrameViewModel (
     private val sessionRepository: SessionRepository,
@@ -36,10 +36,7 @@ class AppFrameViewModel (
     currencyRepository: CurrencyRepository,
 ): ViewModel() {
 
-    /** When the currency data was last refreshed, or null if none has been stored yet. */
-    val lastUpdated: StateFlow<Date?> = currencyRepository.observeLastUpdated()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
+    /** True while the currency data is being refreshed. */
     val isRefreshing: StateFlow<Boolean> = fetchCurrencyDataTask.isRefreshing
 
     /** Fetches the latest rates from the remote API. */
@@ -73,22 +70,9 @@ class AppFrameViewModel (
     /** The content shown; null until the user's startup screen has been read. */
     val contentState: StateFlow<ContentState?> = _contentState.asStateFlow()
 
-    /** The screen the app opens on. */
-    val startupScreen: StateFlow<ContentState> = settingsRepository.startupScreenFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContentState.CAMERA)
-
-    /** Saves the screen the app opens on. Doesn't change what's shown now. */
-    fun setStartupScreen(screen: ContentState) = settingsRepository.setStartupScreen(screen)
-
     /** The user's theme choice: true for dark, false for light, null to follow the system. */
     val darkMode: StateFlow<Boolean?> = settingsRepository.darkModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /**
-     * Switches the app to dark mode ([dark] true), light mode (false) or the system theme (null),
-     * and remembers the choice.
-     */
-    fun setDarkMode(dark: Boolean?) = settingsRepository.setDarkMode(dark)
 
     init {
         // Open on the user's chosen screen. Only the first value matters: changing the setting

@@ -3,6 +3,7 @@ package com.devsquid.convertercamera
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.model.ContentState
+import com.devsquid.convertercamera.model.NumberStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +71,21 @@ class SettingsRepositoryTest {
 
         repository.setStartupScreen(ContentState.CALCULATOR)
         withTimeout(5_000) { repository.startupScreenFlow.first { it == ContentState.CALCULATOR } }
+        Unit
+    }
+
+    @Test
+    fun settingsCantBeTheStartupScreen() = runBlocking {
+        repository.setStartupScreen(ContentState.SETTINGS)
+        assertEquals(ContentState.CAMERA, repository.startupScreenFlow.first())
+    }
+
+    @Test
+    fun numberStyleDefaultsToSystemAndCanBeChanged() = runBlocking {
+        assertEquals(NumberStyle.SYSTEM, repository.numberStyleFlow.first())
+
+        repository.setNumberStyle(NumberStyle.COMMA_DECIMAL)
+        withTimeout(5_000) { repository.numberStyleFlow.first { it == NumberStyle.COMMA_DECIMAL } }
         Unit
     }
 }

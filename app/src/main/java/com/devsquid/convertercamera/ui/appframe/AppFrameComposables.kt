@@ -1,18 +1,19 @@
 package com.devsquid.convertercamera.ui.appframe
 
 import android.Manifest
-import android.content.Context
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -40,36 +41,26 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DividerDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -77,7 +68,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -103,20 +93,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.devsquid.convertercamera.PRIVACY_POLICY_URL
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.model.ContentState
+import com.devsquid.convertercamera.ui.CAMERA_CONTROLS_BACKGROUND_ALPHA
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.SelectorMode
+import com.devsquid.convertercamera.ui.settings.SettingsRoute
 import com.devsquid.convertercamera.ui.calculator.CalculatorRoute
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.camera.CameraViewer
@@ -133,43 +124,55 @@ import com.devsquid.convertercamera.ui.theme.PreviewTheme
 import com.devsquid.convertercamera.ui.theme.ScreenPreviews
 import com.devsquid.convertercamera.ui.theme.ThemePreviews
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
-import java.util.Date
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.seconds
 
-private const val FULL_TURN = 360f
 private const val SWAP_ANIMATION_MILLIS = 350
 private const val CONTENT_FADE_MILLIS = 250
-/** How far the currency buttons shrink halfway through a swap, as they pass each other. */
 private const val SWAP_MID_SCALE = 0.85f
-private const val REFRESH_SPIN_MILLIS = 800
 private const val TOP_SCRIM_ALPHA = 0.5f
 private const val TOP_SCRIM_HEIGHT_FACTOR = 2
 private const val NAV_SELECTED_ALPHA = 0.16f
 private const val NAV_UNSELECTED_ALPHA = 0.6f
-internal const val CAMERA_CONTROLS_BACKGROUND_ALPHA = 0.8f
+private val CAMERA_READY_TIMEOUT = 2.seconds
+
+/**
+ * Height of the top bar below the status bar, the same on every tab so the content doesn't jump
+ * when switching. Fits the conversion bar (a 56dp pill) with 12dp above and below.
+ */
+private val APP_BAR_HEIGHT = 80.dp
 
 @Composable
 fun AppFrame(
     appFrameViewModel: AppFrameViewModel = koinViewModel(),
     onNavigateToSelectorRoute: (SelectorMode) -> Unit,
+    onNavigateToLicenses: () -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    var showSettings by remember { mutableStateOf(false) }
     // Assume a permission prompt until the camera reports otherwise, so nothing shows over it.
     var cameraPermissionPrompt by remember { mutableStateOf(true) }
+    // After switching to the camera, the screen switched from stays up until the camera is ready.
+    var heldContent by remember { mutableStateOf<ContentState?>(null) }
+    LaunchedEffect(heldContent) {
+        if (heldContent != null) {
+            delay(CAMERA_READY_TIMEOUT)
+            heldContent = null
+        }
+    }
+    // True from leaving the camera until the screen fading in over it covers it completely.
+    var cameraLeaving by remember { mutableStateOf(false) }
 
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
         val shownContent by contentState.collectAsStateWithLifecycle()
-        val startupScreen by startupScreen.collectAsStateWithLifecycle()
-        val lastUpdated by lastUpdated.collectAsStateWithLifecycle()
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
         val darkModeChoice by darkMode.collectAsStateWithLifecycle()
         val currencyDataUnavailable by currencyDataUnavailable.collectAsStateWithLifecycle()
@@ -177,13 +180,24 @@ fun AppFrame(
         val isDarkTheme = darkModeChoice ?: isSystemInDarkTheme()
         // Show nothing until the startup screen is known, so the wrong one never flashes up.
         val contentState = shownContent ?: return@with
-        val isCalculator = contentState == ContentState.CALCULATOR
+        // The camera is set up behind the previous screen, which stays up until the preview is
+        // running, so switching never shows a blank viewfinder.
+        val visibleContent = heldContent ?: contentState
+        val cameraVisible = visibleContent == ContentState.CAMERA
         val activity = LocalActivity.current
+        val switchTo: (ContentState) -> Unit = { destination ->
+            if (destination != contentState) {
+                keyboard?.hide()
+                heldContent = if (destination == ContentState.CAMERA) contentState else null
+                if (contentState == ContentState.CAMERA) cameraLeaving = true
+                setContentState(destination)
+            }
+        }
 
-        DisposableEffect(isCalculator, isDarkTheme, activity) {
+        DisposableEffect(cameraVisible, isDarkTheme, activity) {
             val window = activity?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-            if (!isCalculator) controller?.isAppearanceLightStatusBars = false
+            if (cameraVisible) controller?.isAppearanceLightStatusBars = false
             onDispose {
                 controller?.isAppearanceLightStatusBars = !isDarkTheme
             }
@@ -191,86 +205,96 @@ fun AppFrame(
         AppFrame(
             snackbarHostState = snackbarHostState,
             topBar = {
-                AppBar(
-                    modifier = Modifier.padding(horizontal = Dimens.paddingExtraLarge),
-                    title = {
-                    ConversionBar(
-                        onNavigateToSelectorRoute = onNavigateToSelectorRoute,
-                        fromCurrencyData = currencyConverterState.fromCurrency,
-                        toCurrencyData = currencyConverterState.toCurrencyData,
-                        onSwapCurrencies = ::swapCurrencies
-                    )
-                })
-            },
-            bottomBar = {
-                AppNavigationBar(
-                    selected = contentState,
-                    onSelect = { destination ->
-                        if (destination != contentState) {
-                            keyboard?.hide()
-                            setContentState(destination)
-                        }
-                    },
-                    settingsOpen = showSettings,
-                    onSettingsClick = { showSettings = true }
-                )
-            }
-        ) { contentPadding ->
-            // Fade between tabs. Use the lambda's state, not contentState: the outgoing tab keeps
-            // its own content while it fades out.
-            Crossfade(
-                targetState = contentState,
-                animationSpec = tween(CONTENT_FADE_MILLIS),
-                label = "contentState"
-            ) { shownState ->
-                when (shownState) {
-                    ContentState.CALCULATOR -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                                .padding(top = contentPadding.calculateTopPadding())
-                        ) {
-                            CalculatorRoute(
-                                fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
-                                toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
-                                fromName = currencyConverterState.fromCurrency.name,
-                                fromIsoCode = currencyConverterState.fromCurrency.isoCode,
-                                toIsoCode = currencyConverterState.toCurrencyData.isoCode,
-                                toName = currencyConverterState.toCurrencyData.name,
-                                contentPadding = PaddingValues(
-                                    bottom = contentPadding.calculateBottomPadding()
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    ContentState.CAMERA -> {
-                        val returnToCalculator = { setContentState(ContentState.CALCULATOR) }
-                        CaptureRoute(
-                            topBarHeight = contentPadding.calculateTopPadding(),
-                            modifier = Modifier.fillMaxSize(),
-                            snackbarHostState = snackbarHostState,
-                            coroutineScope = scope,
-                            onBack = returnToCalculator,
-                            onClose = returnToCalculator,
-                            onPermissionPromptChange = { cameraPermissionPrompt = it }
+                // Settings has nothing to convert, so it gets a plain titled toolbar instead of
+                // the conversion bar. The two fade between each other along with the content.
+                Crossfade(
+                    targetState = visibleContent == ContentState.SETTINGS,
+                    animationSpec = tween(CONTENT_FADE_MILLIS),
+                    label = "topBar"
+                ) { settingsShown ->
+                    if (settingsShown) {
+                        SettingsTopBar()
+                    } else {
+                        AppBar(
+                            modifier = Modifier.padding(horizontal = Dimens.paddingExtraLarge),
+                            title = {
+                                ConversionBar(
+                                    onNavigateToSelectorRoute = onNavigateToSelectorRoute,
+                                    fromCurrencyData = currencyConverterState.fromCurrency,
+                                    toCurrencyData = currencyConverterState.toCurrencyData,
+                                    onSwapCurrencies = ::swapCurrencies
+                                )
+                            }
                         )
                     }
                 }
+            },
+            bottomBar = {
+                AppNavigationBar(selected = contentState, onSelect = switchTo)
             }
-        }
-        if (showSettings) {
-            SettingsSheet(
-                darkMode = darkModeChoice,
-                onDarkModeChange = ::setDarkMode,
-                startupScreen = startupScreen,
-                onStartupScreenChange = ::setStartupScreen,
-                lastUpdated = lastUpdated,
-                isRefreshing = isRefreshing,
-                onRefresh = ::refreshCurrencyData,
-                onDismiss = { showSettings = false }
-            )
+        ) { contentPadding ->
+            // The calculator and settings fade in and out over the camera. The camera stays
+            // composed while a screen fades in over it, so it doesn't vanish before it's covered.
+            val calculatorVisibility = remember {
+                MutableTransitionState(visibleContent == ContentState.CALCULATOR)
+            }
+            calculatorVisibility.targetState = visibleContent == ContentState.CALCULATOR
+            val settingsVisibility = remember {
+                MutableTransitionState(visibleContent == ContentState.SETTINGS)
+            }
+            settingsVisibility.targetState = visibleContent == ContentState.SETTINGS
+            val transitionsDone = calculatorVisibility.isIdle && settingsVisibility.isIdle
+            LaunchedEffect(transitionsDone) { if (transitionsDone) cameraLeaving = false }
+            if (contentState == ContentState.CAMERA || cameraLeaving) {
+                val returnToCalculator = { switchTo(ContentState.CALCULATOR) }
+                CaptureRoute(
+                    topBarHeight = contentPadding.calculateTopPadding(),
+                    modifier = Modifier.fillMaxSize(),
+                    snackbarHostState = snackbarHostState,
+                    coroutineScope = scope,
+                    onBack = returnToCalculator,
+                    onClose = returnToCalculator,
+                    onPermissionPromptChange = { cameraPermissionPrompt = it },
+                    onReady = { heldContent = null }
+                )
+            }
+            AnimatedVisibility(
+                visibleState = calculatorVisibility,
+                enter = fadeIn(tween(CONTENT_FADE_MILLIS)),
+                exit = fadeOut(tween(CONTENT_FADE_MILLIS)),
+                label = "calculatorVisibility"
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = contentPadding.calculateTopPadding())
+                ) {
+                    CalculatorRoute(
+                        fromSymbol = currencyConverterState.fromCurrency.currencySymbol,
+                        toSymbol = currencyConverterState.toCurrencyData.currencySymbol,
+                        fromName = currencyConverterState.fromCurrency.name,
+                        fromIsoCode = currencyConverterState.fromCurrency.isoCode,
+                        toIsoCode = currencyConverterState.toCurrencyData.isoCode,
+                        toName = currencyConverterState.toCurrencyData.name,
+                        contentPadding = PaddingValues(
+                            bottom = contentPadding.calculateBottomPadding()
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visibleState = settingsVisibility,
+                enter = fadeIn(tween(CONTENT_FADE_MILLIS)),
+                exit = fadeOut(tween(CONTENT_FADE_MILLIS)),
+                label = "settingsVisibility"
+            ) {
+                SettingsRoute(
+                    contentPadding = PaddingValues(top = contentPadding.calculateTopPadding()),
+                    onOpenLicenses = onNavigateToLicenses
+                )
+            }
         }
         // The currency data dialogs wait until any camera permission dialog is gone.
         val permissionPromptShown = contentState == ContentState.CAMERA && cameraPermissionPrompt
@@ -348,103 +372,16 @@ fun CurrencyDataErrorDialog(
     )
 }
 
-/**
- * Modal bottom sheet with the theme choice, the startup screen choice and the currency data
- * refresh.
- *
- * @param darkMode The theme choice: true for dark, false for light, null to follow the system.
- * @param onDarkModeChange Called with the newly chosen theme, in the same form as [darkMode].
- * @param startupScreen The screen the app opens on.
- * @param onStartupScreenChange Called with the newly chosen startup screen.
- * @param onDismiss Called when the sheet is swiped away or the scrim is tapped.
- */
+/** The settings screen's toolbar: "Settings" centered, below the status bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(
-    darkMode: Boolean?,
-    onDarkModeChange: (Boolean?) -> Unit,
-    startupScreen: ContentState,
-    onStartupScreenChange: (ContentState) -> Unit,
-    lastUpdated: Date?,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        SettingsContent(
-            darkMode = darkMode,
-            onDarkModeChange = onDarkModeChange,
-            startupScreen = startupScreen,
-            onStartupScreenChange = onStartupScreenChange,
-            lastUpdated = lastUpdated,
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh
-        )
-    }
-}
-
-@Composable
-private fun SettingsContent(
-    darkMode: Boolean?,
-    onDarkModeChange: (Boolean?) -> Unit,
-    startupScreen: ContentState,
-    onStartupScreenChange: (ContentState) -> Unit,
-    lastUpdated: Date?,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = Dimens.paddingLarge)
-    ) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.dark_mode)) },
-            leadingContent = {
-                Icon(
-                    imageVector = when (darkMode) {
-                        null -> Icons.Filled.BrightnessAuto
-                        true -> Icons.Filled.DarkMode
-                        false -> Icons.Filled.LightMode
-                    },
-                    contentDescription = null
-                )
-            },
-            supportingContent = {
-                ThemeSelector(
-                    darkMode = darkMode,
-                    onDarkModeChange = onDarkModeChange,
-                    modifier = Modifier.padding(top = Dimens.paddingMedium)
-                )
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.startup_screen)) },
-            leadingContent = {
-                Icon(
-                    imageVector = when (startupScreen) {
-                        ContentState.CAMERA -> Icons.Outlined.PhotoCamera
-                        ContentState.CALCULATOR -> Icons.Outlined.Dialpad
-                    },
-                    contentDescription = null
-                )
-            },
-            supportingContent = {
-                StartupScreenSelector(
-                    startupScreen = startupScreen,
-                    onStartupScreenChange = onStartupScreenChange,
-                    modifier = Modifier.padding(top = Dimens.paddingMedium)
-                )
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
-        RefreshRow(lastUpdated = lastUpdated, isRefreshing = isRefreshing, onRefresh = onRefresh)
-        PrivacyPolicyRow()
-    }
+fun SettingsTopBar(modifier: Modifier = Modifier) {
+    CenterAlignedTopAppBar(
+        title = { Text(stringResource(R.string.settings)) },
+        modifier = modifier,
+        expandedHeight = APP_BAR_HEIGHT,
+        colors = TopAppBarDefaults.topAppBarColors(),
+    )
 }
 
 /** Top bar below the status bar, with [title] (the conversion bar in the app) filling its width. */
@@ -457,7 +394,9 @@ fun AppBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = Dimens.paddingMedium, vertical = Dimens.paddingLarge)
+            .height(APP_BAR_HEIGHT)
+            .padding(horizontal = Dimens.paddingMedium),
+        contentAlignment = Alignment.Center
     ) {
         title()
     }
@@ -474,8 +413,12 @@ fun CaptureRoute(
     onBack: () -> Unit,
     onClose: () -> Unit,
     onPermissionPromptChange: (shown: Boolean) -> Unit = {},
+    onReady: () -> Unit = {},
 ) {
     val [status, requestPermission] = rememberPermissionState(Manifest.permission.CAMERA)
+    val currentOnReady by rememberUpdatedState(onReady)
+    // Without permission there's no preview to wait for; the permission dialogs show at once.
+    LaunchedEffect(status) { if (status != PermissionStatus.Granted) currentOnReady() }
     // Reports whether a permission dialog (the system one, or the rationale / settings one) is up.
     val currentOnPermissionPromptChange by rememberUpdatedState(onPermissionPromptChange)
     LaunchedEffect(status) { currentOnPermissionPromptChange(status != PermissionStatus.Granted) }
@@ -513,12 +456,15 @@ fun CaptureRoute(
                                 )
                             },
                             frozen = cameraState.processing,
+                            onPreviewReady = { currentOnReady() },
                             controlsVisible = controlsVisible,
                             flashAvailable = hasFlashUnit,
                             flashOn = torchEnabled,
                             onToggleFlash = ::toggleTorch,
                         )
                     } else if (state is CaptureUiState.Viewer) {
+                        // A captured image is ready to show straight away.
+                        LaunchedEffect(Unit) { currentOnReady() }
                         val viewerState = state as CaptureUiState.Viewer
                         DisplayImage(
                             coroutineScope = coroutineScope,
@@ -637,18 +583,15 @@ fun AppFrame(
 }
 
 /**
- * Bottom navigation between the calculator and the camera, drawn straight on the screen's
- * background. The selected destination sits in a pill-shaped highlight. Pads itself above the
- * system navigation bar. The last item opens the settings sheet rather than switching screens;
- * it's highlighted while [settingsOpen].
+ * Bottom navigation between the camera, the calculator and settings, drawn straight on the
+ * screen's background. The selected destination sits in a pill-shaped highlight. Pads itself
+ * above the system navigation bar.
  */
 @Composable
 fun AppNavigationBar(
     selected: ContentState,
     onSelect: (ContentState) -> Unit,
-    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
-    settingsOpen: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -675,9 +618,8 @@ fun AppNavigationBar(
         NavigationPill(
             icon = Icons.Outlined.Settings,
             label = stringResource(R.string.settings),
-            selected = settingsOpen,
-            onClick = onSettingsClick,
-            role = Role.Button,
+            selected = selected == ContentState.SETTINGS,
+            onClick = { onSelect(ContentState.SETTINGS) },
             modifier = Modifier.weight(1f)
         )
     }
@@ -749,134 +691,6 @@ private fun NavigationPill(
     }
 }
 
-private val ThemeOptions = listOf(
-    null to R.string.theme_auto,
-    true to R.string.theme_dark,
-    false to R.string.theme_light,
-)
-
-/**
- * Segmented Auto / Dark / Light choice. Auto (null) follows the system theme.
- *
- * @param darkMode The selected option: true for dark, false for light, null for auto.
- */
-@Composable
-private fun ThemeSelector(
-    darkMode: Boolean?,
-    onDarkModeChange: (Boolean?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        ThemeOptions.forEachIndexed { index, [option, label] ->
-            SegmentedButton(
-                selected = darkMode == option,
-                onClick = { onDarkModeChange(option) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeOptions.size),
-                label = { Text(stringResource(label)) }
-            )
-        }
-    }
-}
-
-private val StartupScreenOptions = listOf(
-    ContentState.CAMERA to R.string.nav_camera,
-    ContentState.CALCULATOR to R.string.nav_calculator,
-)
-
-/** Segmented Camera / Manual choice of the screen the app opens on. */
-@Composable
-private fun StartupScreenSelector(
-    startupScreen: ContentState,
-    onStartupScreenChange: (ContentState) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        StartupScreenOptions.forEachIndexed { index, [option, label] ->
-            SegmentedButton(
-                selected = startupScreen == option,
-                onClick = { onStartupScreenChange(option) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = StartupScreenOptions.size
-                ),
-                label = { Text(stringResource(label)) }
-            )
-        }
-    }
-}
-
-/**
- * Settings row that refreshes the currency data, with the last-refresh time below. The icon
- * spins while refreshing.
- */
-@Composable
-private fun RefreshRow(
-    lastUpdated: Date?,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-) {
-    val context = LocalContext.current
-    val label = when {
-        isRefreshing -> stringResource(R.string.refreshing)
-        lastUpdated == null -> stringResource(R.string.never_updated)
-        else -> stringResource(
-            R.string.last_updated,
-            remember(lastUpdated) { formatLastUpdated(context, lastUpdated.time) }
-        )
-    }
-    // Spin while refreshing; when done, finish the current turn instead of snapping back.
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
-            while (true) {
-                rotation.snapTo(rotation.value % FULL_TURN)
-                rotation.animateTo(
-                    targetValue = rotation.value + FULL_TURN,
-                    animationSpec = tween(REFRESH_SPIN_MILLIS, easing = LinearEasing)
-                )
-            }
-        } else if ((rotation.value % FULL_TURN) != 0f) {
-            val remaining = FULL_TURN - rotation.value % FULL_TURN
-            rotation.animateTo(
-                targetValue = rotation.value + remaining,
-                animationSpec = tween((REFRESH_SPIN_MILLIS * remaining / FULL_TURN).toInt())
-            )
-            rotation.snapTo(0f)
-        }
-    }
-
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.refresh_currency_data)) },
-        supportingContent = { Text(label) },
-        leadingContent = {
-            Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = null,
-                modifier = Modifier.graphicsLayer { rotationZ = rotation.value }
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(
-            enabled = !isRefreshing,
-            role = Role.Button,
-            onClick = onRefresh
-        )
-    )
-}
-
-/** Settings row that opens the privacy policy in the browser. */
-@Composable
-private fun PrivacyPolicyRow() {
-    val uriHandler = LocalUriHandler.current
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.privacy_policy)) },
-        leadingContent = { Icon(Icons.Outlined.PrivacyTip, contentDescription = null) },
-        trailingContent = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(role = Role.Button) { uriHandler.openUri(PRIVACY_POLICY_URL) }
-    )
-}
-
 /**
  * Transparent button with fully rounded (pill) ends and a thin border in the theme's outline
  * color. Used by the currency buttons.
@@ -899,16 +713,6 @@ fun OutlinedPillButton(
         contentPadding = contentPadding,
         content = content
     )
-}
-
-/** Time only if [millis] is today, otherwise a short date and time. */
-private fun formatLastUpdated(context: Context, millis: Long): String {
-    val flags = if (DateUtils.isToday(millis)) {
-        DateUtils.FORMAT_SHOW_TIME
-    } else {
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH
-    }
-    return DateUtils.formatDateTime(context, millis, flags)
 }
 
 /** The currency pair last shown by [ConversionBar], used to detect a swap. */
@@ -1021,19 +825,23 @@ private fun PreviewAppFrame(contentState: ContentState) {
     PreviewTheme {
         AppFrame(
             topBar = {
-                AppBar(
-                    title = {
-                        ConversionBar(
-                            fromCurrencyData = PreviewFromCurrency,
-                            toCurrencyData = PreviewToCurrency,
-                            onSwapCurrencies = {},
-                            onNavigateToSelectorRoute = {}
-                        )
-                    }
-                )
+                if (contentState == ContentState.SETTINGS) {
+                    SettingsTopBar()
+                } else {
+                    AppBar(
+                        title = {
+                            ConversionBar(
+                                fromCurrencyData = PreviewFromCurrency,
+                                toCurrencyData = PreviewToCurrency,
+                                onSwapCurrencies = {},
+                                onNavigateToSelectorRoute = {}
+                            )
+                        }
+                    )
+                }
             },
             bottomBar = {
-                AppNavigationBar(selected = contentState, onSelect = {}, onSettingsClick = {})
+                AppNavigationBar(selected = contentState, onSelect = {})
             }
         ) {
             Box(
@@ -1057,37 +865,10 @@ private fun AppFrameCalculatorPreview() {
     PreviewAppFrame(contentState = ContentState.CALCULATOR)
 }
 
-@ThemePreviews
+@ScreenPreviews
 @Composable
-private fun SettingsContentPreview() {
-    PreviewTheme {
-        SettingsContent(
-            darkMode = null,
-            onDarkModeChange = {},
-            startupScreen = ContentState.CAMERA,
-            onStartupScreenChange = {},
-            lastUpdated = Date(),
-            isRefreshing = false,
-            onRefresh = {}
-        )
-    }
-}
-
-@ThemePreviews
-@Composable
-private fun RefreshRowStatesPreview() {
-    PreviewTheme {
-        Column {
-            RefreshRow(lastUpdated = Date(), isRefreshing = false, onRefresh = {})
-            RefreshRow(
-                lastUpdated = Date(System.currentTimeMillis() - 3 * DateUtils.DAY_IN_MILLIS),
-                isRefreshing = false,
-                onRefresh = {}
-            )
-            RefreshRow(lastUpdated = null, isRefreshing = false, onRefresh = {})
-            RefreshRow(lastUpdated = Date(), isRefreshing = true, onRefresh = {})
-        }
-    }
+private fun AppFrameSettingsPreview() {
+    PreviewAppFrame(contentState = ContentState.SETTINGS)
 }
 
 @ThemePreviews
@@ -1095,14 +876,9 @@ private fun RefreshRowStatesPreview() {
 private fun AppNavigationBarPreview() {
     PreviewTheme {
         Column {
-            AppNavigationBar(selected = ContentState.CAMERA, onSelect = {}, onSettingsClick = {})
-            AppNavigationBar(selected = ContentState.CALCULATOR, onSelect = {}, onSettingsClick = {})
-            AppNavigationBar(
-                selected = ContentState.CALCULATOR,
-                onSelect = {},
-                onSettingsClick = {},
-                settingsOpen = true
-            )
+            AppNavigationBar(selected = ContentState.CAMERA, onSelect = {})
+            AppNavigationBar(selected = ContentState.CALCULATOR, onSelect = {})
+            AppNavigationBar(selected = ContentState.SETTINGS, onSelect = {})
         }
     }
 }

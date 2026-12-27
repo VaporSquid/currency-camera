@@ -32,11 +32,13 @@ import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.devsquid.convertercamera.R
-import com.devsquid.convertercamera.ui.appframe.CAMERA_CONTROLS_BACKGROUND_ALPHA
+import com.devsquid.convertercamera.ui.CAMERA_CONTROLS_BACKGROUND_ALPHA
 import com.devsquid.convertercamera.ui.appframe.ConversionBar
 import com.devsquid.convertercamera.ui.dialog.PermissionRequestDialog
 import com.devsquid.convertercamera.ui.dialog.SettingsDialog
@@ -65,19 +68,6 @@ import com.devsquid.convertercamera.ui.theme.Dimens
 import com.devsquid.convertercamera.ui.theme.PreviewTheme
 import com.devsquid.convertercamera.ui.theme.ScreenPreviews
 import com.devsquid.convertercamera.ui.theme.ThemePreviews
-
-
-
-/**
- * Fade used when a pull gesture hides UI: out quickly (eased to speed up) so it clears the
- * gesture, back in a little slower (eased to settle). Shared by the camera controls and the
- * calculator content.
- *
- * @param visible The target state: true when fading in, false when fading out.
- */
-internal fun gestureFadeSpec(visible: Boolean): AnimationSpec<Float> =
-    if (visible) tween(CONTROLS_FADE_IN_MILLIS, easing = LinearOutSlowInEasing)
-    else tween(CONTROLS_FADE_OUT_MILLIS, easing = FastOutLinearInEasing)
 
 private const val CONTROLS_HIDDEN_SCALE = 0.9f
 private const val CONTROLS_FADE_OUT_MILLIS = 150
@@ -90,6 +80,22 @@ private val CameraControlButtonSize = 56.dp
 private val CaptureButtonSize = 72.dp
 private val CaptureButtonInnerSize = 56.dp
 
+/**
+ * Fade used when a pull gesture hides UI: out quickly (eased to speed up) so it clears the
+ * gesture, back in a little slower (eased to settle). Shared by the camera controls and the
+ * calculator content.
+ *
+ * @param visible The target state: true when fading in, false when fading out.
+ */
+private fun gestureFadeSpec(visible: Boolean): AnimationSpec<Float> =
+    if (visible) tween(CONTROLS_FADE_IN_MILLIS, easing = LinearOutSlowInEasing)
+    else tween(CONTROLS_FADE_OUT_MILLIS, easing = FastOutLinearInEasing)
+
+/**
+ * The live camera preview with the capture controls.
+ *
+ * @param onPreviewReady Called once the preview is showing camera frames.
+ */
 @Composable
 fun CameraViewer(
     bindCamera: suspend (
@@ -100,6 +106,7 @@ fun CameraViewer(
     onZoom: (Float) -> Unit,
     onCapture: () -> Unit,
     frozen: Boolean = false,
+    onPreviewReady: () -> Unit = {},
     controlsVisible: Boolean = true,
     onAddPhoto: () -> Unit = {},
     flashAvailable: Boolean = false,
@@ -127,6 +134,14 @@ fun CameraViewer(
 
     LaunchedEffect(Unit) {
         bindCamera(context, lifecycleOwner, previewView)
+    }
+    val currentOnPreviewReady by rememberUpdatedState(onPreviewReady)
+    DisposableEffect(previewView, lifecycleOwner) {
+        val observer = Observer<PreviewView.StreamState> { streamState ->
+            if (streamState == PreviewView.StreamState.STREAMING) currentOnPreviewReady()
+        }
+        previewView.previewStreamState.observe(lifecycleOwner, observer)
+        onDispose { previewView.previewStreamState.removeObserver(observer) }
     }
     LaunchedEffect(frozen) {
         frozenFrame = if (frozen) previewView.bitmap else null

@@ -1,6 +1,7 @@
 package com.devsquid.convertercamera
 
 import com.devsquid.convertercamera.domain.format
+import com.devsquid.convertercamera.model.NumberStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,6 +23,25 @@ class TextConverterTest {
         val formatted = BigDecimal("1000").format("JPY", Locale.JAPAN)
         assertNotNull(formatted)
         assertEquals(true, formatted!!.contains("1000") || formatted.contains("1,000"))
+    }
+
+    @Test
+    fun commaStyleOverridesTheLocaleSeparators() {
+        val formatted = BigDecimal("1234.5").format("USD", Locale.US, NumberStyle.COMMA_DECIMAL)
+        assertEquals("$1.234,50", formatted)
+    }
+
+    @Test
+    fun periodStyleOverridesTheLocaleSeparators() {
+        val formatted = BigDecimal("1234.5").format("EUR", Locale.GERMANY, NumberStyle.PERIOD_DECIMAL)
+        assertEquals(true, formatted!!.contains("1,234.50"))
+        assertEquals(true, formatted.contains("€"))
+    }
+
+    @Test
+    fun systemStyleFollowsTheLocale() {
+        val formatted = BigDecimal("1234.5").format("EUR", Locale.GERMANY, NumberStyle.SYSTEM)
+        assertEquals(true, formatted!!.contains("1.234,50"))
     }
 
     @Test

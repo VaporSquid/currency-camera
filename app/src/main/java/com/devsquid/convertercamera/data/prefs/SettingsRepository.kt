@@ -5,9 +5,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.devsquid.convertercamera.DARK_MODE
 import com.devsquid.convertercamera.MAX_RECENT_CURRENCIES
+import com.devsquid.convertercamera.NUMBER_STYLE
 import com.devsquid.convertercamera.RECENT_CURRENCIES
 import com.devsquid.convertercamera.STARTUP_SCREEN
 import com.devsquid.convertercamera.model.ContentState
+import com.devsquid.convertercamera.model.NumberStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The user's app preferences that aren't part of the conversion: the theme, the screen the app
- * opens on and the recently selected currencies. The selected currency pair lives in [SessionRepository].
+ * opens on, how numbers are written and the recently selected currencies. The selected currency pair lives in [SessionRepository].
  *
  * @param appScope Scope the writes run in, so they finish even if the screen goes away.
  * @param dataStore The app's settings DataStore, shared with [SessionRepository].
@@ -39,17 +41,35 @@ class SettingsRepository(
         }
     }
 
-    /** The screen the app opens on; the camera unless the user chose otherwise. */
+    /**
+     * The screen the app opens on: [ContentState.CAMERA] or [ContentState.CALCULATOR]; the camera
+     * unless the user chose otherwise.
+     */
     val startupScreenFlow: Flow<ContentState> = dataStore.data
         .map { prefs ->
-            ContentState.entries.firstOrNull { it.name == prefs[STARTUP_SCREEN] } ?: ContentState.CAMERA
+            STARTUP_SCREENS.firstOrNull { it.name == prefs[STARTUP_SCREEN] } ?: ContentState.CAMERA
         }
         .distinctUntilChanged()
 
-    /** Saves the screen the app opens on (see [startupScreenFlow]). */
+    /** Saves the screen the app opens on (see [startupScreenFlow]). Ignores [ContentState.SETTINGS]. */
     fun setStartupScreen(screen: ContentState) {
+        if (screen !in STARTUP_SCREENS) return
         appScope.launch {
             dataStore.edit { it[STARTUP_SCREEN] = screen.name }
+        }
+    }
+
+    /** How amounts are written; [NumberStyle.SYSTEM] unless the user chose otherwise. */
+    val numberStyleFlow: Flow<NumberStyle> = dataStore.data
+        .map { prefs ->
+            NumberStyle.entries.firstOrNull { it.name == prefs[NUMBER_STYLE] } ?: NumberStyle.SYSTEM
+        }
+        .distinctUntilChanged()
+
+    /** Saves how amounts are written (see [numberStyleFlow]). */
+    fun setNumberStyle(style: NumberStyle) {
+        appScope.launch {
+            dataStore.edit { it[NUMBER_STYLE] = style.name }
         }
     }
 
@@ -77,4 +97,9 @@ class SettingsRepository(
     /** Splits the stored comma-separated ISO codes into a list; empty if nothing is stored. */
     private fun String?.toIsoCodeList(): List<String> =
         this?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+
+    companion object {
+        /** The screens the app can open on. */
+        val STARTUP_SCREENS = listOf(ContentState.CAMERA, ContentState.CALCULATOR)
+    }
 }

@@ -1,22 +1,39 @@
 package com.devsquid.convertercamera.domain
 
+import com.devsquid.convertercamera.model.NumberStyle
 import java.math.BigDecimal
+import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
 
-/**
- * Currency formatters, reused per locale and currency since every overlay label is formatted.
- * Per thread because [NumberFormat] isn't thread-safe and scanners format off the main thread.
- */
-private val currencyFormats = ThreadLocal.withInitial { HashMap<Pair<Locale, String>, NumberFormat>() }
+/** Key for a cached currency formatter. */
+private data class FormatKey(val locale: Locale, val currencyCode: String, val style: NumberStyle)
 
-/** Formats this amount as a price in [currencyCode], or returns null if it isn't positive. */
-fun BigDecimal.format(currencyCode: String, locale: Locale = Locale.getDefault()): String? {
+/**
+ * Currency formatters, reused per locale, currency and style since every overlay label is
+ * formatted. Per thread because [NumberFormat] isn't thread-safe and scanners format off the
+ * main thread.
+ */
+private val currencyFormats = ThreadLocal.withInitial { HashMap<FormatKey, NumberFormat>() }
+
+/**
+ * Formats this amount as a price in [currencyCode], or returns null if it isn't positive.
+ *
+ * @param locale Decides where the currency symbol goes, and the separators for [NumberStyle.SYSTEM].
+ * @param style Which characters separate decimals and thousands.
+ */
+fun BigDecimal.format(
+    currencyCode: String,
+    locale: Locale = Locale.getDefault(),
+    style: NumberStyle = NumberStyle.SYSTEM,
+): String? {
     if (this <= BigDecimal.ZERO) return null
-    val format = currencyFormats.get()!!.getOrPut(locale to currencyCode) {
+    val format = currencyFormats.get()!!.getOrPut(FormatKey(locale, currencyCode, style)) {
         val currency = Currency.getInstance(currencyCode)
         NumberFormat.getCurrencyInstance(locale).apply {
+            // Separators first: setting the currency afterwards updates the symbols' currency sign.
+            if (style != NumberStyle.SYSTEM) (this as? DecimalFormat)?.decimalFormatSymbols = style.symbols(locale)
             this.currency = currency
             minimumFractionDigits = currency.defaultFractionDigits
             maximumFractionDigits = currency.defaultFractionDigits

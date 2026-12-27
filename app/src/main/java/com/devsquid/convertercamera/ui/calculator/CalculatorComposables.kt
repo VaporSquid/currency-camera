@@ -101,9 +101,11 @@ fun CalculatorRoute(
     with (viewModel) {
         val rows by rows.collectAsStateWithLifecycle()
         val totals by totals.collectAsStateWithLifecycle()
+        val decimalSeparator by decimalSeparator.collectAsStateWithLifecycle()
         CalculatorContent(
             rows = rows,
             totals = totals,
+            decimalSeparator = decimalSeparator,
             fromSymbol = fromSymbol,
             toSymbol = toSymbol,
             fromName = fromName,
@@ -129,6 +131,7 @@ private data class FocusTarget(val rowId: Long, val side: Side)
 fun CalculatorContent(
     rows: List<CalculatorRow>,
     totals: Totals,
+    decimalSeparator: Char,
     fromSymbol: String,
     toSymbol: String,
     fromName: String,
@@ -262,7 +265,7 @@ fun CalculatorContent(
                 ColumnTotal(toIsoCode, toSymbol, totals.to, Modifier.weight(1f))
             }
         }
-        Numpad(onKey = onNumpadKey)
+        Numpad(onKey = onNumpadKey, decimalSeparator = decimalSeparator)
     }
 }
 
@@ -509,6 +512,7 @@ private fun PreviewCalculatorContent(rows: List<CalculatorRow>, totals: Totals) 
         CalculatorContent(
             rows = rows,
             totals = totals,
+            decimalSeparator = '.',
             fromSymbol = "¥",
             toSymbol = "$",
             fromName = "Japanese Yen",

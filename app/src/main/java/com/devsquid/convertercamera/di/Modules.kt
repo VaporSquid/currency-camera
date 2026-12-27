@@ -12,6 +12,7 @@ import com.devsquid.convertercamera.data.prefs.SessionRepository
 import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.data.remote.ApiInterface
 import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.MLKitTextScanner
 import com.devsquid.convertercamera.domain.OcrScript
 import com.devsquid.convertercamera.domain.PriceConverter
@@ -21,6 +22,7 @@ import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel
 import com.devsquid.convertercamera.ui.camera.Camera
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.selector.CurrencySelectorViewModel
+import com.devsquid.convertercamera.ui.settings.SettingsViewModel
 import com.google.mlkit.vision.text.TextRecognizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,15 +64,17 @@ val appModule = module {
     single { SessionRepository(get(), get(APP_SCOPE), get()) }
     single { SettingsRepository(get(APP_SCOPE), get()) }
     single { PriceConverter(get()) }
+    single { AmountFormatter(get(), get(APP_SCOPE)) }
     factory { Camera(get()) }
     viewModelOf(::AppFrameViewModel)
     viewModelOf(::CameraViewModel)
     viewModelOf(::CalculatorViewModel)
     viewModelOf(::CurrencySelectorViewModel)
+    viewModelOf(::SettingsViewModel)
 }
 
 val ocrModule = module {
     factory<TextRecognizer> { OcrScript.LATIN.createRecognizer() }
     single<Executor> { ContextCompat.getMainExecutor(androidContext()) }
-    factory<MLKitTextScanner> { MLKitTextScanner(OcrScript::createRecognizer, get(), get()) }
+    factory<MLKitTextScanner> { MLKitTextScanner(OcrScript::createRecognizer, get(), get(), get()) }
 }

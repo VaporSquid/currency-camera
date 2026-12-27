@@ -22,11 +22,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsquid.convertercamera.R
+import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.MLKitTextScanner
 import com.devsquid.convertercamera.domain.PriceConverter
 import com.devsquid.convertercamera.domain.TextScanner
 import com.devsquid.convertercamera.domain.TextScanner.ScannedTextData
-import com.devsquid.convertercamera.domain.format
 import com.devsquid.convertercamera.domain.isPossibleYenSignMisread
 import com.devsquid.convertercamera.ui.camera.CameraViewModel.Companion.MAX_GALLERY_IMAGE_SIDE
 import kotlinx.coroutines.CancellationException
@@ -37,6 +37,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,11 +57,13 @@ import kotlin.math.roundToInt
  * @param mlKitTextScanner Scanner currently used for price recognition.
  * @param priceConverter Converts recognized amounts into the selected target currency.
  * @param camera Wrapper around the CameraX preview, capture and zoom controls.
+ * @param amountFormatter Writes the converted amounts in the user's number style.
  */
 class CameraViewModel(
     private val mlKitTextScanner: MLKitTextScanner,
     private val priceConverter: PriceConverter,
-    private val camera: Camera
+    private val camera: Camera,
+    private val amountFormatter: AmountFormatter,
 ): ViewModel() {
 
     private val _captureUiState = MutableStateFlow<CaptureUiState>(CaptureUiState.Camera())
@@ -79,13 +82,18 @@ class CameraViewModel(
 
     init {
         viewModelScope.launch {
-            priceConverter.currencyDataState.map {
-                Triple(
-                    it?.fromCurrencyData?.isoCode,
-                    it?.toCurrencyData?.isoCode,
-                    it?.conversionRate
-                )
-            }.collect { reconvertOverlays() }
+            // Rewrite the labels when the currencies, the rate or the number style change.
+            combine(
+                priceConverter.currencyDataState.map {
+                    Triple(
+                        it?.fromCurrencyData?.isoCode,
+                        it?.toCurrencyData?.isoCode,
+                        it?.conversionRate
+                    )
+                },
+                amountFormatter.numberStyle
+            ) { currencies, style -> currencies to style }
+                .collect { reconvertOverlays() }
         }
     }
 
@@ -488,7 +496,8 @@ class CameraViewModel(
      */
     private fun OverlayText.reconverted(fromIsoCode: String, toIsoCode: String): OverlayText {
         if (toIsoCode.isEmpty()) return this
-        val formatted = priceConverter.convertPrice(originalValue)?.format(toIsoCode) ?: return this
+        val formatted = priceConverter.convertPrice(originalValue)
+            ?.let { amountFormatter.formatPrice(it, toIsoCode) } ?: return this
         return copy(
             replacementText = sign + formatted,
             possibleMisread = isPossibleYenSignMisread(originalValue, fromIsoCode),
