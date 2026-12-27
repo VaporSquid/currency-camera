@@ -2,6 +2,8 @@ package com.devsquid.convertercamera.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+/** Material's standard dark theme background, used instead of pure black. */
+val OffBlack = Color(0xFF121212)
 val DarkGray = Color(0xFF333333)
 val LightGray = Color(0xFFCCCCCC)
 

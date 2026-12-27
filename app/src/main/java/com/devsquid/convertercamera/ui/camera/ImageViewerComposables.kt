@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.ui.theme.Dimens
+import com.devsquid.convertercamera.ui.theme.OffBlack
 import com.devsquid.convertercamera.ui.theme.PreviewTheme
 import com.devsquid.convertercamera.ui.theme.ScreenPreviews
 import com.devsquid.convertercamera.ui.theme.ThemePreviews
@@ -695,7 +696,7 @@ private fun ToggleSegment(
 ) {
     // Same timing as the sliding pill, so the text turns dark as the pill arrives.
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) OffBlack else MaterialTheme.colorScheme.onSurface,
         animationSpec = tween(TOGGLE_SLIDE_MILLIS, easing = FastOutSlowInEasing),
         label = "toggleSegmentText"
     )

@@ -114,6 +114,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsquid.convertercamera.PRIVACY_POLICY_URL
 import com.devsquid.convertercamera.R
+import com.devsquid.convertercamera.model.ContentState
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import com.devsquid.convertercamera.ui.SelectorMode
 import com.devsquid.convertercamera.ui.calculator.CalculatorRoute
@@ -166,13 +167,16 @@ fun AppFrame(
 
     with(appFrameViewModel) {
         val currencyConverterState by currencyConverterState.collectAsStateWithLifecycle()
-        val contentState by contentState.collectAsStateWithLifecycle()
+        val shownContent by contentState.collectAsStateWithLifecycle()
+        val startupScreen by startupScreen.collectAsStateWithLifecycle()
         val lastUpdated by lastUpdated.collectAsStateWithLifecycle()
         val isRefreshing by isRefreshing.collectAsStateWithLifecycle()
         val darkModeChoice by darkMode.collectAsStateWithLifecycle()
         val currencyDataUnavailable by currencyDataUnavailable.collectAsStateWithLifecycle()
         val downloadingInitialData by downloadingInitialData.collectAsStateWithLifecycle()
         val isDarkTheme = darkModeChoice ?: isSystemInDarkTheme()
+        // Show nothing until the startup screen is known, so the wrong one never flashes up.
+        val contentState = shownContent ?: return@with
         val isCalculator = contentState == ContentState.CALCULATOR
         val activity = LocalActivity.current
 
@@ -260,6 +264,8 @@ fun AppFrame(
             SettingsSheet(
                 darkMode = darkModeChoice,
                 onDarkModeChange = ::setDarkMode,
+                startupScreen = startupScreen,
+                onStartupScreenChange = ::setStartupScreen,
                 lastUpdated = lastUpdated,
                 isRefreshing = isRefreshing,
                 onRefresh = ::refreshCurrencyData,
@@ -343,10 +349,13 @@ fun CurrencyDataErrorDialog(
 }
 
 /**
- * Modal bottom sheet with the theme choice and the currency data refresh.
+ * Modal bottom sheet with the theme choice, the startup screen choice and the currency data
+ * refresh.
  *
  * @param darkMode The theme choice: true for dark, false for light, null to follow the system.
  * @param onDarkModeChange Called with the newly chosen theme, in the same form as [darkMode].
+ * @param startupScreen The screen the app opens on.
+ * @param onStartupScreenChange Called with the newly chosen startup screen.
  * @param onDismiss Called when the sheet is swiped away or the scrim is tapped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -354,6 +363,8 @@ fun CurrencyDataErrorDialog(
 fun SettingsSheet(
     darkMode: Boolean?,
     onDarkModeChange: (Boolean?) -> Unit,
+    startupScreen: ContentState,
+    onStartupScreenChange: (ContentState) -> Unit,
     lastUpdated: Date?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -366,6 +377,8 @@ fun SettingsSheet(
         SettingsContent(
             darkMode = darkMode,
             onDarkModeChange = onDarkModeChange,
+            startupScreen = startupScreen,
+            onStartupScreenChange = onStartupScreenChange,
             lastUpdated = lastUpdated,
             isRefreshing = isRefreshing,
             onRefresh = onRefresh
@@ -377,6 +390,8 @@ fun SettingsSheet(
 private fun SettingsContent(
     darkMode: Boolean?,
     onDarkModeChange: (Boolean?) -> Unit,
+    startupScreen: ContentState,
+    onStartupScreenChange: (ContentState) -> Unit,
     lastUpdated: Date?,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -402,6 +417,26 @@ private fun SettingsContent(
                 ThemeSelector(
                     darkMode = darkMode,
                     onDarkModeChange = onDarkModeChange,
+                    modifier = Modifier.padding(top = Dimens.paddingMedium)
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.startup_screen)) },
+            leadingContent = {
+                Icon(
+                    imageVector = when (startupScreen) {
+                        ContentState.CAMERA -> Icons.Outlined.PhotoCamera
+                        ContentState.CALCULATOR -> Icons.Outlined.Dialpad
+                    },
+                    contentDescription = null
+                )
+            },
+            supportingContent = {
+                StartupScreenSelector(
+                    startupScreen = startupScreen,
+                    onStartupScreenChange = onStartupScreenChange,
                     modifier = Modifier.padding(top = Dimens.paddingMedium)
                 )
             },
@@ -743,6 +778,33 @@ private fun ThemeSelector(
     }
 }
 
+private val StartupScreenOptions = listOf(
+    ContentState.CAMERA to R.string.nav_camera,
+    ContentState.CALCULATOR to R.string.nav_calculator,
+)
+
+/** Segmented Camera / Manual choice of the screen the app opens on. */
+@Composable
+private fun StartupScreenSelector(
+    startupScreen: ContentState,
+    onStartupScreenChange: (ContentState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        StartupScreenOptions.forEachIndexed { index, [option, label] ->
+            SegmentedButton(
+                selected = startupScreen == option,
+                onClick = { onStartupScreenChange(option) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = StartupScreenOptions.size
+                ),
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
+}
+
 /**
  * Settings row that refreshes the currency data, with the last-refresh time below. The icon
  * spins while refreshing.
@@ -1002,6 +1064,8 @@ private fun SettingsContentPreview() {
         SettingsContent(
             darkMode = null,
             onDarkModeChange = {},
+            startupScreen = ContentState.CAMERA,
+            onStartupScreenChange = {},
             lastUpdated = Date(),
             isRefreshing = false,
             onRefresh = {}

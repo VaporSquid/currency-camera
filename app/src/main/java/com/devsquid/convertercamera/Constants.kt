@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 /** True for dark mode, false for light; unset to follow the system theme. */
 val DARK_MODE = booleanPreferencesKey("dark_mode")
 
+/** The screen the app opens on: a [com.devsquid.convertercamera.model.ContentState] name. */
+val STARTUP_SCREEN = stringPreferencesKey("startup_screen")
+
 
 val FROM_CURRENCY_ISO = stringPreferencesKey("from_currency_iso")
 val TO_CURRENCY_ISO = stringPreferencesKey("to_currency_iso")

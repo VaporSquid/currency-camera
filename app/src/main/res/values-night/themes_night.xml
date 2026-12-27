@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- Dark-mode counterpart of values/themes.xml, so the splash screen is black in dark mode. -->
+    <!-- Dark-mode counterpart of values/themes.xml, so the splash screen matches the app's off-black background in dark mode. -->
     <style name="Theme.ConverterCamera" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/material_black</item>
     </style>
 </resources>

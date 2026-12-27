@@ -6,6 +6,7 @@ import com.devsquid.convertercamera.data.CurrencyRepository
 import com.devsquid.convertercamera.data.prefs.SessionRepository
 import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
+import com.devsquid.convertercamera.model.ContentState
 import com.devsquid.convertercamera.ui.CurrencyListItemData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,7 +25,7 @@ import java.util.Date
  * currency pair and which content is shown.
  *
  * @param sessionRepository Source of the selected currencies; also used to swap them.
- * @param settingsRepository Stores the user's theme choice.
+ * @param settingsRepository Stores the user's theme choice and the screen the app opens on.
  * @param fetchCurrencyDataTask Refreshes currency data from the remote API.
  * @param currencyRepository Source of the stored currencies and their last refresh time.
  */
@@ -67,9 +68,17 @@ class AppFrameViewModel (
 
     val currencyConverterState = _currencyConverterState.asStateFlow()
 
-    private val _contentState = MutableStateFlow(ContentState.CAMERA)
+    private val _contentState = MutableStateFlow<ContentState?>(null)
 
-    val contentState = _contentState.asStateFlow()
+    /** The content shown; null until the user's startup screen has been read. */
+    val contentState: StateFlow<ContentState?> = _contentState.asStateFlow()
+
+    /** The screen the app opens on. */
+    val startupScreen: StateFlow<ContentState> = settingsRepository.startupScreenFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ContentState.CAMERA)
+
+    /** Saves the screen the app opens on. Doesn't change what's shown now. */
+    fun setStartupScreen(screen: ContentState) = settingsRepository.setStartupScreen(screen)
 
     /** The user's theme choice: true for dark, false for light, null to follow the system. */
     val darkMode: StateFlow<Boolean?> = settingsRepository.darkModeFlow
@@ -82,6 +91,12 @@ class AppFrameViewModel (
     fun setDarkMode(dark: Boolean?) = settingsRepository.setDarkMode(dark)
 
     init {
+        // Open on the user's chosen screen. Only the first value matters: changing the setting
+        // later doesn't switch the screen that's showing.
+        viewModelScope.launch {
+            val startup = settingsRepository.startupScreenFlow.first()
+            _contentState.compareAndSet(null, startup)
+        }
         // The periodic refresh only runs with a connection, so fetch now if there's no data yet;
         // a failure here is what shows the error dialog.
         viewModelScope.launch {
@@ -136,8 +151,3 @@ data class CurrencyConverterState(
     val fromCurrency: CurrencyListItemData = CurrencyListItemData(),
     val toCurrencyData: CurrencyListItemData = CurrencyListItemData()
 )
-
-/** The content the app frame can show. */
-enum class ContentState {
-    CALCULATOR, CAMERA
-}

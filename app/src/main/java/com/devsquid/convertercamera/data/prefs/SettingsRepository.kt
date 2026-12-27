@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import com.devsquid.convertercamera.DARK_MODE
 import com.devsquid.convertercamera.MAX_RECENT_CURRENCIES
 import com.devsquid.convertercamera.RECENT_CURRENCIES
+import com.devsquid.convertercamera.STARTUP_SCREEN
+import com.devsquid.convertercamera.model.ContentState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -13,8 +15,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * The user's app preferences that aren't part of the conversion: the theme and the recently
- * selected currencies. The selected currency pair lives in [SessionRepository].
+ * The user's app preferences that aren't part of the conversion: the theme, the screen the app
+ * opens on and the recently selected currencies. The selected currency pair lives in [SessionRepository].
  *
  * @param appScope Scope the writes run in, so they finish even if the screen goes away.
  * @param dataStore The app's settings DataStore, shared with [SessionRepository].
@@ -34,6 +36,20 @@ class SettingsRepository(
             dataStore.edit {
                 if (dark == null) it.remove(DARK_MODE) else it[DARK_MODE] = dark
             }
+        }
+    }
+
+    /** The screen the app opens on; the camera unless the user chose otherwise. */
+    val startupScreenFlow: Flow<ContentState> = dataStore.data
+        .map { prefs ->
+            ContentState.entries.firstOrNull { it.name == prefs[STARTUP_SCREEN] } ?: ContentState.CAMERA
+        }
+        .distinctUntilChanged()
+
+    /** Saves the screen the app opens on (see [startupScreenFlow]). */
+    fun setStartupScreen(screen: ContentState) {
+        appScope.launch {
+            dataStore.edit { it[STARTUP_SCREEN] = screen.name }
         }
     }
 

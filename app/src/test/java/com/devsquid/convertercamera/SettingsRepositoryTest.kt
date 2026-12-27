@@ -2,6 +2,7 @@ package com.devsquid.convertercamera
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.devsquid.convertercamera.data.prefs.SettingsRepository
+import com.devsquid.convertercamera.model.ContentState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +61,15 @@ class SettingsRepositoryTest {
 
         repository.setDarkMode(null)
         withTimeout(5_000) { repository.darkModeFlow.first { it == null } }
+        Unit
+    }
+
+    @Test
+    fun startupScreenDefaultsToCameraAndCanBeChanged() = runBlocking {
+        assertEquals(ContentState.CAMERA, repository.startupScreenFlow.first())
+
+        repository.setStartupScreen(ContentState.CALCULATOR)
+        withTimeout(5_000) { repository.startupScreenFlow.first { it == ContentState.CALCULATOR } }
         Unit
     }
 }

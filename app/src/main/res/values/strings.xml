@@ -15,6 +15,7 @@
     <string name="theme_auto">Auto</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
+    <string name="startup_screen">Open on start</string>
     <string name="no_price_tags_detected">No price tags detected</string>
     <string name="possible_misread_warning">Prices in red may have been read incorrectly</string>
     <string name="label_original">Original</string>
