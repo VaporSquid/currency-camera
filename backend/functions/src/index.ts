@@ -4,6 +4,7 @@ import {logger} from "firebase-functions";
 import {onRequest} from "firebase-functions/v2/https";
 import {defineSecret} from "firebase-functions/params";
 import {onSchedule} from "firebase-functions/v2/scheduler";
+import {createTtlCache} from "./cache.js";
 import {buildPayload, CurrencyNames, parseCurrencies, parseLatest} from "./rates.js";
 
 initializeApp();
@@ -17,6 +18,8 @@ const RATES_DOC = "rates/latest";
 const CURRENCY_NAMES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** How long phones and the Hosting CDN may reuse a response. Rates only change hourly. */
 const CACHE_SECONDS = 15 * 60;
+/** How long a function instance reuses the payload it read from Firestore. */
+const MEMORY_CACHE_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /** What [refreshRates] stores and [rates] serves. */
