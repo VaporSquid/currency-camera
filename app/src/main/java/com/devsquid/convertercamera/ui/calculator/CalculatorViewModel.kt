@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.PriceConverter
-import com.devsquid.convertercamera.domain.TextParser
+import com.devsquid.convertercamera.scanner.api.TextParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

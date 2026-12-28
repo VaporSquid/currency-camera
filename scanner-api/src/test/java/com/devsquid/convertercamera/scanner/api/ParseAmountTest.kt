@@ -1,8 +1,7 @@
-package com.devsquid.convertercamera
+package com.devsquid.convertercamera.scanner.api
 
-import com.devsquid.convertercamera.domain.TextParser
-import com.devsquid.convertercamera.domain.TextParser.Companion.currencyExponent
-import com.devsquid.convertercamera.domain.TextParser.Status
+import com.devsquid.convertercamera.scanner.api.TextParser.Companion.currencyExponent
+import com.devsquid.convertercamera.scanner.api.TextParser.Status
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

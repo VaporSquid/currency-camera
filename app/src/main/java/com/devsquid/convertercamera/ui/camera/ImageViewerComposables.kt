@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import com.devsquid.convertercamera.R
+import com.devsquid.convertercamera.scanner.api.LabelColors
 import com.devsquid.convertercamera.ui.theme.Dimens
 import com.devsquid.convertercamera.ui.theme.OffBlack
 import com.devsquid.convertercamera.ui.theme.PreviewTheme

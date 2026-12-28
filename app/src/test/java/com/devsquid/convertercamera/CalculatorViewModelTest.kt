@@ -4,10 +4,10 @@ import com.devsquid.convertercamera.data.prefs.SessionRepository
 import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.domain.AmountFormatter
 import com.devsquid.convertercamera.domain.PriceConverter
-import com.devsquid.convertercamera.domain.TextParser
 import com.devsquid.convertercamera.model.CurrencyDataState
 import com.devsquid.convertercamera.model.CurrencyRate
 import com.devsquid.convertercamera.model.NumberStyle
+import com.devsquid.convertercamera.scanner.api.TextParser
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel.Side
 import io.mockk.every

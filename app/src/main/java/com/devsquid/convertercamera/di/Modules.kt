@@ -13,17 +13,15 @@ import com.devsquid.convertercamera.data.prefs.SettingsRepository
 import com.devsquid.convertercamera.data.remote.ApiInterface
 import com.devsquid.convertercamera.data.remote.FetchCurrencyDataTask
 import com.devsquid.convertercamera.domain.AmountFormatter
-import com.devsquid.convertercamera.domain.MLKitTextScanner
-import com.devsquid.convertercamera.domain.OcrScript
 import com.devsquid.convertercamera.domain.PriceConverter
-import com.devsquid.convertercamera.domain.TextParser
 import com.devsquid.convertercamera.ui.appframe.AppFrameViewModel
 import com.devsquid.convertercamera.ui.calculator.CalculatorViewModel
 import com.devsquid.convertercamera.ui.camera.Camera
 import com.devsquid.convertercamera.ui.camera.CameraViewModel
 import com.devsquid.convertercamera.ui.selector.CurrencySelectorViewModel
+import com.devsquid.convertercamera.scanner.api.TextParser
+import com.devsquid.convertercamera.scanner.scannerModule
 import com.devsquid.convertercamera.ui.settings.SettingsViewModel
-import com.google.mlkit.vision.text.TextRecognizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +63,7 @@ val appModule = module {
     single { SettingsRepository(get(APP_SCOPE), get()) }
     single { PriceConverter(get()) }
     single { AmountFormatter(get(), get(APP_SCOPE)) }
+    single<Executor> { ContextCompat.getMainExecutor(androidContext()) }
     factory { Camera(get()) }
     viewModelOf(::AppFrameViewModel)
     viewModelOf(::CameraViewModel)
@@ -73,8 +72,5 @@ val appModule = module {
     viewModelOf(::SettingsViewModel)
 }
 
-val ocrModule = module {
-    factory<TextRecognizer> { OcrScript.LATIN.createRecognizer() }
-    single<Executor> { ContextCompat.getMainExecutor(androidContext()) }
-    factory<MLKitTextScanner> { MLKitTextScanner(OcrScript::createRecognizer, get(), get(), get()) }
-}
+/** Every module the app starts Koin with. The price scanner comes from the scanner module built in. */
+val appModules = listOf(roomModule, appModule, scannerModule)

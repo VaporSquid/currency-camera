@@ -23,11 +23,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devsquid.convertercamera.R
 import com.devsquid.convertercamera.domain.AmountFormatter
-import com.devsquid.convertercamera.domain.MLKitTextScanner
 import com.devsquid.convertercamera.domain.PriceConverter
-import com.devsquid.convertercamera.domain.TextScanner
-import com.devsquid.convertercamera.domain.TextScanner.ScannedTextData
 import com.devsquid.convertercamera.domain.isPossibleYenSignMisread
+import com.devsquid.convertercamera.scanner.api.LabelColorSampler
+import com.devsquid.convertercamera.scanner.api.LabelColors
+import com.devsquid.convertercamera.scanner.api.TextScanner
+import com.devsquid.convertercamera.scanner.api.TextScanner.ScannedTextData
 import com.devsquid.convertercamera.ui.camera.CameraViewModel.Companion.MAX_GALLERY_IMAGE_SIDE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,16 +55,18 @@ import kotlin.math.roundToInt
  * All UI-facing state is published through a single [captureUiState], which is either the live
  * preview ([CaptureUiState.Camera]) or a captured image with its overlays ([CaptureUiState.Viewer]).
  *
- * @param mlKitTextScanner Scanner currently used for price recognition.
+ * @param textScanner Finds the prices in captured frames and gallery photos.
  * @param priceConverter Converts recognized amounts into the selected target currency.
  * @param camera Wrapper around the CameraX preview, capture and zoom controls.
  * @param amountFormatter Writes the converted amounts in the user's number style.
+ * @param labelColorSampler Picks each label's colors from the photo under its price.
  */
 class CameraViewModel(
-    private val mlKitTextScanner: MLKitTextScanner,
+    private val textScanner: TextScanner,
     private val priceConverter: PriceConverter,
     private val camera: Camera,
     private val amountFormatter: AmountFormatter,
+    private val labelColorSampler: LabelColorSampler,
 ): ViewModel() {
 
     private val _captureUiState = MutableStateFlow<CaptureUiState>(CaptureUiState.Camera())
@@ -102,7 +105,7 @@ class CameraViewModel(
      * when the ViewModel is destroyed.
      */
     override fun onCleared() {
-        mlKitTextScanner.close()
+        textScanner.close()
         camera.release()
     }
 
@@ -163,9 +166,8 @@ class CameraViewModel(
     }
 
     /**
-     * Captures one frame and recognizes its prices with the selected scanner (currently always
-     * ML Kit, which reads it twice, see [MLKitTextScanner]). The frame is displayed as soon as it
-     * has been decoded; overlays appear once recognition finishes.
+     * Captures one frame and recognizes its prices with [textScanner]. The frame is displayed as
+     * soon as it has been decoded; overlays appear once recognition finishes.
      *
      * Runs in [viewModelScope] and is tracked as [processingJob] so it can be stopped with
      * [cancelProcessing]; on cancellation the UI returns to the camera preview. Progress, the
@@ -176,8 +178,7 @@ class CameraViewModel(
         processingJob = viewModelScope.launch {
             _captureUiState.value = CaptureUiState.Camera(processing = true)
             try {
-                val scanner = mlKitTextScanner
-                captureAndScan(scanner)
+                captureAndScan(textScanner)
             } catch (e: CancellationException) {
                 clearCapturedImage()
                 throw e
@@ -207,8 +208,8 @@ class CameraViewModel(
                     return@launch
                 }
                 _captureUiState.value = CaptureUiState.Viewer(image = bitmap, processing = true)
-                val scanner = mlKitTextScanner
-                publish(recognize { scanner.recognizePrices(bitmap) })
+                val sourceIsoCode = priceConverter.fromIsoCode()
+                publish(recognize { textScanner.recognizePrices(bitmap, sourceIsoCode) })
             } catch (e: CancellationException) {
                 clearCapturedImage()
                 throw e
@@ -287,6 +288,7 @@ class CameraViewModel(
     private suspend fun captureAndScan(scanner: TextScanner) = coroutineScope {
         // The tilt at the moment the shutter is pressed, so the scanner can level the frame.
         val tiltDegrees = camera.tiltDegrees()
+        val sourceIsoCode = priceConverter.fromIsoCode()
         val image = try {
             camera.captureImage()
         } catch (e: ImageCaptureException) {
@@ -301,7 +303,7 @@ class CameraViewModel(
 
         val displayJob = showForDisplay(image)
 
-        val results = recognize { scanner.recognizePrices(image, tiltDegrees) }
+        val results = recognize { scanner.recognizePrices(image, sourceIsoCode, tiltDegrees) }
         // publish() only applies to the Viewer state, so wait for the image to be shown first;
         // otherwise a fast recognition would be dropped and the spinner never cleared.
         displayJob?.join()
@@ -419,7 +421,7 @@ class CameraViewModel(
      * left empty and the viewer says so in place of its toggle (no error snackbar).
      *
      * Each overlay gets the background and text colors of the photo under its price (see
-     * [sampleLabelColors]), sampled off the main thread, so its label blends into the tag.
+     * [labelColorSampler]), sampled off the main thread, so its label blends into the tag.
      *
      * @param results The prices recognized on the current image.
      */
@@ -431,13 +433,14 @@ class CameraViewModel(
 
         val image = (_captureUiState.value as? CaptureUiState.Viewer)?.image
         val colors = if (image == null) emptyMap() else withContext(Dispatchers.Default) {
-            displayable.associate { it.id to sampleLabelColors(image, it.rect, it.rotation) }
+            displayable.associate { it.id to labelColorSampler.sample(image, it.rect, it.rotation) }
         }
 
         _captureUiState.update { current ->
             if (current is CaptureUiState.Viewer)
                 current.copy(
-                    // Re-convert in case the currencies changed while the scan was running.
+                    // The converted text is filled in here, at the current rate, which also
+                    // covers currencies that changed while the scan was running.
                     overlays = displayable.map {
                         it.toOverlayText(fromIsoCode, colors[it.id].takeIf { current.image === image })
                             .reconverted(fromIsoCode, priceConverter.toIsoCode())
@@ -461,7 +464,8 @@ class CameraViewModel(
         id = id,
         rectInBitmapCoords = RectF(rect),
         originalText = originalText,
-        replacementText = replacementText,
+        // Filled in by reconverted().
+        replacementText = "",
         originalValue = originalValue,
         converted = true,
         hidden = likelyNotPrice,

@@ -23,5 +23,9 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ConverterCamera"
-include(":app")
+include(":app", ":scanner-api", ":scanner-basic")
+
+if (file("scanner/build.gradle.kts").exists() && !providers.gradleProperty("basicScanner").isPresent) {
+    include(":scanner")
+}
  

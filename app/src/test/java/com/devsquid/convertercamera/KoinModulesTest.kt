@@ -3,9 +3,7 @@ package com.devsquid.convertercamera
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
-import com.devsquid.convertercamera.di.appModule
-import com.devsquid.convertercamera.di.ocrModule
-import com.devsquid.convertercamera.di.roomModule
+ import com.devsquid.convertercamera.di.appModules
 import org.junit.Test
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.dsl.module
@@ -20,13 +18,13 @@ class KoinModulesTest {
 
     @Test
     fun allModulesResolve() {
-        module { includes(roomModule, appModule, ocrModule) }.verify(
+        module { includes(appModules) }.verify(
             extraTypes = listOf(
                 // Supplied by Android / Koin at runtime rather than by a definition.
                 Context::class,
                 Application::class,
                 SavedStateHandle::class,
-                // MLKitTextScanner's recognizer factory, passed in as a lambda.
+                // The full scanner's recognizer factory, passed in as a lambda.
                 Function1::class,
             )
         )

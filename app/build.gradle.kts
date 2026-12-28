@@ -62,12 +62,9 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.play.services.mlkit.text.recognition.common)
-    implementation(libs.play.services.mlkit.text.recognition)
-    implementation(libs.play.services.mlkit.text.recognition.japanese)
-    implementation(libs.play.services.mlkit.text.recognition.chinese)
-    implementation(libs.play.services.mlkit.text.recognition.korean)
-    implementation(libs.mlkit.genai.prompt)
+
+    implementation(project(":scanner-api"))
+    implementation(project(if (findProject(":scanner") != null) ":scanner" else ":scanner-basic"))
 
     ksp(libs.androidx.room.compiler)
 
@@ -77,6 +74,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.exifinterface)
 
     implementation(libs.koin.core)
     implementation(libs.koin.android)

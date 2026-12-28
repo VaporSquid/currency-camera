@@ -48,8 +48,8 @@
     <string name="settings_section_currency_data">Currency data</string>
     <string name="settings_section_about">About</string>
     <string name="number_format">Number format</string>
-    <string name="number_format_period" translatable="false">1,234.56</string>
-    <string name="number_format_comma" translatable="false">1.234,56</string>
+    <string name="number_format_period" translatable="false">1,000.00</string>
+    <string name="number_format_comma" translatable="false">1.000,00</string>
     <string name="exchange_rates_source">Exchange rates</string>
     <string name="exchange_rates_source_detail">Provided by Open Exchange Rates</string>
     <string name="open_source_licenses">Open-source licenses</string>
