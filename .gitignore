@@ -39,3 +39,6 @@ obj/
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# Closed-source scanner, cloned separately
+/scanner/
