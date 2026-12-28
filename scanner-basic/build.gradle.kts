@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.devsquid.convertercamera.scanner.basic"
+    namespace = "com.vaporsquid.currencycamera.scanner.basic"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

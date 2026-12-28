@@ -22,10 +22,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ConverterCamera"
+rootProject.name = "CurrencyCamera"
 include(":app", ":scanner-api", ":scanner-basic")
 
 if (file("scanner/build.gradle.kts").exists() && !providers.gradleProperty("basicScanner").isPresent) {
     include(":scanner")
 }
- 

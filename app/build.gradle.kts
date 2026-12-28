@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.devsquid.convertercamera"
+    namespace = "com.vaporsquid.currencycamera"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.devsquid.convertercamera"
+        applicationId = "com.vaporsquid.currencycamera"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
